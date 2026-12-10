@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Controle - Luccas Pizzas</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <header class="topo">
+        <div class="logo">🍕 LUCCAS <span>PIZZAS | ADMIN</span></div>
+        <a href="index.html" class="btn-secundario">Abrir Comanda 📋</a>
+    </header>
+
+    <main class="container-admin">
+        <!-- Cadastro / Edição de Produto -->
+        <section class="card-admin">
+            <h2 id="form-titulo">➕ Cadastrar / Editar Produto</h2>
+            <form id="form-produto">
+                <input type="hidden" id="prod-id">
+
+                <div class="campo">
+                    <label>Categoria</label>
+                    <select id="prod-categoria" required>
+                        <option value="PIZZAS SALGADAS">PIZZAS SALGADAS</option>
+                        <option value="PIZZAS DOCES">PIZZAS DOCES</option>
+                        <option value="YAKISOBA (1KG)">YAKISOBA (1KG)</option>
+                        <option value="BEBIDAS">BEBIDAS</option>
+                    </select>
+                </div>
+
+                <div class="campo">
+                    <label>Nome do Produto (ex: Mussarela)</label>
+                    <input type="text" id="prod-nome" required>
+                </div>
+
+                <div class="campo">
+                    <label>Acompanhamentos / Ingredientes</label>
+                    <textarea id="prod-descricao" rows="2" placeholder="Ex: Molho de tomate, mussarela, tomate e orégano"></textarea>
+                </div>
+
+                <div class="linha-dupla">
+                    <div class="campo">
+                        <label>Preço Tamanho M (R$)</label>
+                        <input type="number" step="0.01" id="prod-preco-m" placeholder="Ex: 38.00">
+                    </div>
+
+                    <div class="campo">
+                        <label>Preço Tamanho G (R$)</label>
+                        <input type="number" step="0.01" id="prod-preco-g" placeholder="Ex: 52.00">
+                    </div>
+                </div>
+
+                <div class="linha-dupla">
+                    <div class="campo">
+                        <label>Preço Único / Padrão (R$)</label>
+                        <input type="number" step="0.01" id="prod-preco" placeholder="Opcional se usar M e G">
+                    </div>
+
+                    <div class="campo">
+                        <label>Limite de Sabores</label>
+                        <select id="prod-max-sabores">
+                            <option value="1">1 Sabor (Item simples)</option>
+                            <option value="2">Até 2 Sabores</option>
+                            <option value="3">Até 3 Sabores</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="campo">
+                    <label>Foto do Produto</label>
+                    <input type="file" id="prod-foto" accept="image/*">
+                    <input type="hidden" id="prod-imagem-atual">
+                </div>
+
+                <div class="botoes-form">
+                    <button type="submit" class="btn-primario">Salvar Produto 💾</button>
+                    <button type="button" class="btn-secundario" onclick="limparFormulario()">Cancelar</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Comandas e Catálogo -->
+        <section class="coluna-direita-admin">
+            <div class="card-admin">
+                <h2>🔥 Comandas Recebidas</h2>
+                <div id="lista-comandas-admin" class="lista-comandas-admin"></div>
+            </div>
+
+            <div class="card-admin">
+                <h2>📦 Catálogo Cadastrado</h2>
+                <div id="lista-produtos-admin" class="lista-produtos-admin"></div>
+            </div>
+        </section>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>

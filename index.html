@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Luccas Pizzas - Comanda Digital</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <header class="topo">
+        <div class="logo">🍕 LUCCAS <span>PIZZAS</span></div>
+        <a href="admin.html" class="btn-secundario">Painel de Controle ⚙️</a>
+    </header>
+
+    <main class="container-comanda">
+        <!-- Catálogo por Categoria -->
+        <section class="cardapio-area">
+            <nav class="categorias-tabs" id="categorias-tabs">
+                <button class="tab-btn active" data-cat="PIZZAS SALGADAS">PIZZAS SALGADAS</button>
+                <button class="tab-btn" data-cat="PIZZAS DOCES">PIZZAS DOCES</button>
+                <button class="tab-btn" data-cat="YAKISOBA (1KG)">YAKISOBA (1KG)</button>
+                <button class="tab-btn" data-cat="BEBIDAS">BEBIDAS</button>
+            </nav>
+
+            <div class="grid-produtos" id="grid-produtos">
+                <!-- Preenchido via app.js -->
+            </div>
+        </section>
+
+        <!-- Resumo e Fechamento da Comanda -->
+        <aside class="comanda-sidebar">
+            <h2>🧾 Comanda Atual</h2>
+
+            <div class="campo-comanda">
+                <label for="cliente-nome">Nome do Cliente</label>
+                <input type="text" id="cliente-nome" placeholder="Ex: João Silva" required>
+            </div>
+
+            <div class="campo-comanda">
+                <label>Modalidade do Pedido</label>
+                <div class="opcoes-toggle">
+                    <button type="button" class="toggle-btn active" id="btn-retirada" onclick="selecionarModalidade('Retirada')">🏪 Retirada</button>
+                    <button type="button" class="toggle-btn" id="btn-entrega" onclick="selecionarModalidade('Entrega')">🛵 Entrega</button>
+                </div>
+            </div>
+
+            <!-- Exibido apenas quando "Entrega" estiver selecionado -->
+            <div class="campo-comanda hidden" id="grupo-endereco">
+                <label for="cliente-endereco">Endereço de Entrega</label>
+                <textarea id="cliente-endereco" rows="2" placeholder="Rua, número, bairro, ponto de referência..."></textarea>
+            </div>
+
+            <div class="campo-comanda">
+                <label for="forma-pagamento">Forma de Pagamento</label>
+                <select id="forma-pagamento" required>
+                    <option value="Dinheiro">Dinheiro</option>
+                    <option value="Crédito">Crédito</option>
+                    <option value="Débito">Débito</option>
+                    <option value="PIX">PIX</option>
+                </select>
+            </div>
+
+            <div class="lista-itens" id="lista-itens">
+                <p class="vazio">Nenhum item adicionado.</p>
+            </div>
+
+            <div class="comanda-footer">
+                <div class="total-linha">
+                    <span>Total:</span>
+                    <strong id="valor-total">R$ 0,00</strong>
+                </div>
+                <button class="btn-primario" onclick="enviarComanda()">Lançar Comanda 🔥</button>
+            </div>
+        </aside>
+    </main>
+
+    <!-- Modal: Tamanho (M / G) e Seleção de 2 a 3 Sabores -->
+    <div class="modal-overlay" id="modal-sabores">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="modal-titulo">Montar Pedido</h3>
+                <button class="fechar-modal" onclick="fecharModal()">✕</button>
+            </div>
+
+            <div id="seletor-tamanho-box" class="seletor-tamanho-box">
+                <span class="sub-label">Escolha o tamanho:</span>
+                <div class="tamanho-botoes">
+                    <button type="button" class="tam-btn active" id="btn-tam-M" onclick="selecionarTamanhoModal('M')">Tamanho M</button>
+                    <button type="button" class="tam-btn" id="btn-tam-G" onclick="selecionarTamanhoModal('G')">Tamanho G</button>
+                </div>
+            </div>
+
+            <p class="modal-sub" id="modal-instrucao">Selecione de 1 até 3 sabores:</p>
+            <div class="lista-sabores-opcoes" id="lista-sabores-opcoes"></div>
+
+            <div class="modal-footer">
+                <span id="preco-modal">R$ 0,00</span>
+                <button class="btn-primario" onclick="confirmarSabores()">Adicionar à Comanda</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
