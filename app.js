@@ -1,6 +1,6 @@
 // SUBSTITUA PELAS SUAS CREDENCIAIS DO SUPABASE:
-const SUPABASE_URL = 'https://SEU-PROJETO.supabase.co';
-const SUPABASE_KEY = 'SUA-CHAVE-ANON-PUBLICA';
+const SUPABASE_URL = 'https://rzagzetufszwhgfyudim.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_JF76ftDfuYP_vD6UaqJmFw_fH6GWC9I';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let todosProdutos = [];
