@@ -63,18 +63,24 @@ function obterPrecoPorTamanho(prod, tamanho = 'G') {
     return base;
 }
 
-// Soma metade do valor de cada sabor selecionado de acordo com o tamanho
+// Trunca cada metade em 2 casas decimais (ex: 14.99 -> 7.49 | 13.99 -> 6.99)
+function calcularMetadeTruncada(valor) {
+    const num = Number(valor || 0);
+    return Math.trunc(num * 50) / 100;
+}
+
+// Soma a metade truncada de cada sabor selecionado de acordo com o tamanho
 function calcularPrecoDoisSabores(saboresSelecionados, tamanho = 'G') {
     if (!saboresSelecionados || saboresSelecionados.length === 0) return 0;
 
     if (saboresSelecionados.length === 1) {
         const valorInteiro = obterPrecoPorTamanho(saboresSelecionados[0], tamanho);
-        return Number((valorInteiro / 2).toFixed(2));
+        return calcularMetadeTruncada(valorInteiro);
     }
 
     const somaMetades = saboresSelecionados.reduce((soma, sabor) => {
         const valorSaborNoTamanho = obterPrecoPorTamanho(sabor, tamanho);
-        return soma + (valorSaborNoTamanho / 2);
+        return soma + calcularMetadeTruncada(valorSaborNoTamanho);
     }, 0);
 
     return Number(somaMetades.toFixed(2));
@@ -209,13 +215,22 @@ function renderizarSeletorTamanhos(prod) {
 
     const opcoes = [];
     if (precoM > 0) {
-        opcoes.push({ tam: 'M', rotulo: `Tamanho M — ${formatarMoeda(precoM)}` });
+        const rotuloTam = modoModalAtual === 'DOIS_SABORES'
+            ? `Tamanho M — 1/2: ${formatarMoeda(calcularMetadeTruncada(precoM))}`
+            : `Tamanho M — ${formatarMoeda(precoM)}`;
+        opcoes.push({ tam: 'M', rotulo: rotuloTam });
     }
     if (precoG > 0) {
-        opcoes.push({ tam: 'G', rotulo: `Tamanho G — ${formatarMoeda(precoG)}` });
+        const rotuloTam = modoModalAtual === 'DOIS_SABORES'
+            ? `Tamanho G — 1/2: ${formatarMoeda(calcularMetadeTruncada(precoG))}`
+            : `Tamanho G — ${formatarMoeda(precoG)}`;
+        opcoes.push({ tam: 'G', rotulo: rotuloTam });
     }
     if (!opcoes.length) {
-        opcoes.push({ tam: 'G', rotulo: `Padrão — ${formatarMoeda(precoBase)}` });
+        const rotuloTam = modoModalAtual === 'DOIS_SABORES'
+            ? `Padrão — 1/2: ${formatarMoeda(calcularMetadeTruncada(precoBase))}`
+            : `Padrão — ${formatarMoeda(precoBase)}`;
+        opcoes.push({ tam: 'G', rotulo: rotuloTam });
     }
 
     containerTam.innerHTML = opcoes
@@ -288,7 +303,7 @@ window.abrirModalDoisSabores = function (produtoId) {
     if (titulo) titulo.textContent = `2 Sabores — A partir de ${prod.nome}`;
     if (desc) desc.textContent = 'Selecione até 2 sabores. O valor final soma a metade de cada sabor escolhido no tamanho selecionado.';
     if (blocoSabores) blocoSabores.style.display = 'block';
-    if (instrucao) instrucao.textContent = 'Marque até 2 sabores (cada metade vale 50% do valor do sabor no tamanho escolhido):';
+    if (instrucao) instrucao.textContent = 'Marque até 2 sabores (soma a metade de cada sabor no tamanho escolhido):';
 
     renderizarSeletorTamanhos(prod);
 
