@@ -1,8 +1,8 @@
 // ==========================================
 // 1. CONFIGURAÇÃO SUPABASE (LUCCAS PIZZAS)
 // ==========================================
-const SUPABASE_URL = 'https://ofxbuxjljweetdmyznk.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZXRkbXl6bmsiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc2NTQyMTM5NSwiZXhwIjoyMDgxMDk3Mzk1fQ.PLACEHOLDER_SUBSTITUA_PELA_SUA_CHAVE_ANON_COMPLETA';
+const SUPABASE_URL = 'https://ofxbuxjljweectdmvznk.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZWN0ZG12em5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5Njk2NTYsImV4cCI6MjExMjU0NTY1Nn0.bXCw_jZ7l9DpPESvEXANQu-fmPSy_I-7WukyRQAw6qI';
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
