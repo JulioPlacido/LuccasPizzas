@@ -91,7 +91,7 @@
         </aside>
     </main>
 
-    <!-- Modal opcional caso queira escolher tamanho / múltiplos sabores -->
+    <!-- Modal: ESCOLHER (apenas tamanho e valor) ou 2 SABORES (soma das metades) -->
     <div id="modal-produto" class="modal-overlay" style="display: none;">
         <div class="modal-caixa">
             <div class="modal-topo">
@@ -100,15 +100,15 @@
             </div>
             <p id="modal-descricao" class="modal-desc"></p>
 
-            <div class="modal-tamanhos">
-                <button type="button" class="btn-tamanho" onclick="selecionarTamanhoModal('M')">Tamanho M</button>
-                <button type="button" class="btn-tamanho" onclick="selecionarTamanhoModal('G')">Tamanho G</button>
+            <div id="modal-tamanhos" class="modal-tamanhos"></div>
+
+            <div id="bloco-sabores" class="bloco-sabores" style="display: none;">
+                <p id="instrucao-sabores" class="instrucao-sabores"></p>
+                <div id="lista-sabores" class="lista-sabores"></div>
             </div>
 
-            <div id="lista-sabores" class="lista-sabores"></div>
-
             <div class="modal-rodape">
-                <strong>Subtotal: <span id="modal-preco-total">R$ 0,00</span></strong>
+                <strong>Valor: <span id="modal-preco-total">R$ 0,00</span></strong>
                 <button type="button" class="btn-confirmar-modal" onclick="confirmarModalProduto()">
                     Adicionar à Comanda
                 </button>

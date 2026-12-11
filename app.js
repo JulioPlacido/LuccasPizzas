@@ -1,8 +1,8 @@
 // ==========================================
 // 1. CONFIGURAÇÃO SUPABASE (LUCCAS PIZZAS)
 // ==========================================
-const SUPABASE_URL = 'https://ofxbuxjljweectdmvznk.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZWN0ZG12em5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5Njk2NTYsImV4cCI6MjExMjU0NTY1Nn0.bXCw_jZ7l9DpPESvEXANQu-fmPSy_I-7WukyRQAw6qI';
+const SUPABASE_URL = 'https://ofxbuxjljweetdmyznk.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZXRkbXl6bmsiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc2NTQyMTM5NSwiZXhwIjoyMDgxMDk3Mzk1fQ.PLACEHOLDER_SUBSTITUA_PELA_SUA_CHAVE_ANON_COMPLETA';
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -11,6 +11,7 @@ let categoriaAtual = 'PIZZAS SALGADAS';
 let carrinho = [];
 let modalidadePedido = 'Retirada';
 let produtoSelecionadoModal = null;
+let modoModalAtual = 'UNICO'; // 'UNICO' (botão ESCOLHER) ou 'DOIS_SABORES' (botão 2 SABORES)
 let tamanhoSelecionadoModal = 'G';
 
 // ==========================================
@@ -62,10 +63,21 @@ function obterPrecoPorTamanho(prod, tamanho = 'G') {
     return base;
 }
 
-function calcularPrecoSabores(saboresSelecionados, tamanho = 'G') {
+// Soma metade do valor de cada sabor selecionado de acordo com o tamanho
+function calcularPrecoDoisSabores(saboresSelecionados, tamanho = 'G') {
     if (!saboresSelecionados || saboresSelecionados.length === 0) return 0;
-    const precos = saboresSelecionados.map((s) => obterPrecoPorTamanho(s, tamanho));
-    return Math.max(...precos);
+
+    if (saboresSelecionados.length === 1) {
+        const valorInteiro = obterPrecoPorTamanho(saboresSelecionados[0], tamanho);
+        return Number((valorInteiro / 2).toFixed(2));
+    }
+
+    const somaMetades = saboresSelecionados.reduce((soma, sabor) => {
+        const valorSaborNoTamanho = obterPrecoPorTamanho(sabor, tamanho);
+        return soma + (valorSaborNoTamanho / 2);
+    }, 0);
+
+    return Number(somaMetades.toFixed(2));
 }
 
 function formatarMoeda(valor) {
@@ -162,9 +174,14 @@ function renderizarCatalogo() {
                         <p class="descricao">${prod.descricao || ''}</p>
                         <div class="card-rodape">
                             <span class="preco">${precoTexto}</span>
-                            <button type="button" class="btn-adicionar" onclick="abrirModalProduto(${prod.id})">
-                                Escolher / Adicionar
-                            </button>
+                            <div class="acoes-card-botoes">
+                                <button type="button" class="btn-escolher" onclick="abrirModalEscolhaSimples(${prod.id})">
+                                    ESCOLHER
+                                </button>
+                                <button type="button" class="btn-dois-sabores" onclick="abrirModalDoisSabores(${prod.id})">
+                                    2 SABORES
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -174,33 +191,106 @@ function renderizarCatalogo() {
 }
 
 // ==========================================
-// 5. MODAL DE SABORES / TAMANHO (OU DIRETO NA COMANDA)
+// 5. MODAIS: ESCOLHER (TAMANHO) E 2 SABORES
 // ==========================================
-window.abrirModalProduto = function (produtoId) {
+function definirTamanhoPadrao(prod) {
+    if (Number(prod.preco_g || 0) > 0) return 'G';
+    if (Number(prod.preco_m || 0) > 0) return 'M';
+    return 'G';
+}
+
+function renderizarSeletorTamanhos(prod) {
+    const containerTam = document.getElementById('modal-tamanhos');
+    if (!containerTam) return;
+
+    const precoM = Number(prod.preco_m || 0);
+    const precoG = Number(prod.preco_g || 0);
+    const precoBase = Number(prod.preco || 0);
+
+    const opcoes = [];
+    if (precoM > 0) {
+        opcoes.push({ tam: 'M', rotulo: `Tamanho M — ${formatarMoeda(precoM)}` });
+    }
+    if (precoG > 0) {
+        opcoes.push({ tam: 'G', rotulo: `Tamanho G — ${formatarMoeda(precoG)}` });
+    }
+    if (!opcoes.length) {
+        opcoes.push({ tam: 'G', rotulo: `Padrão — ${formatarMoeda(precoBase)}` });
+    }
+
+    containerTam.innerHTML = opcoes
+        .map(
+            (op) => `
+            <button
+                type="button"
+                class="btn-tamanho ${tamanhoSelecionadoModal === op.tam ? 'ativo' : ''}"
+                onclick="selecionarTamanhoModal('${op.tam}')"
+            >
+                ${op.rotulo}
+            </button>
+        `
+        )
+        .join('');
+}
+
+window.abrirModalEscolhaSimples = function (produtoId) {
     const prod = todosProdutos.find((p) => Number(p.id) === Number(produtoId));
     if (!prod) return;
 
-    const maxSabores = Number(prod.max_sabores || 1);
-    const temM = Number(prod.preco_m || 0) > 0;
-    const temG = Number(prod.preco_g || 0) > 0;
-    const modal = document.getElementById('modal-produto');
-
-    // Envia direto para a Comanda Atual quando é item simples (1 sabor, sem M/G separados) ou sem modal
-    if (!modal || (maxSabores <= 1 && !temM && !temG)) {
-        const tam = temG ? 'G' : 'M';
-        adicionarDiretoAoCarrinho(prod, [prod], tam);
-        return;
-    }
-
     produtoSelecionadoModal = prod;
-    tamanhoSelecionadoModal = temG ? 'G' : 'M';
+    modoModalAtual = 'UNICO';
+    tamanhoSelecionadoModal = definirTamanhoPadrao(prod);
 
+    const modal = document.getElementById('modal-produto');
     const titulo = document.getElementById('modal-titulo');
     const desc = document.getElementById('modal-descricao');
+    const blocoSabores = document.getElementById('bloco-sabores');
+
+    if (titulo) titulo.textContent = `${prod.nome} — Tamanho e Valor`;
+    if (desc) desc.textContent = prod.descricao || 'Escolha o tamanho desejado para adicionar à comanda.';
+    if (blocoSabores) blocoSabores.style.display = 'none';
+
+    renderizarSeletorTamanhos(prod);
+    atualizarResumoModal();
+
+    if (modal) {
+        modal.classList.add('ativo');
+        modal.style.display = 'flex';
+    } else {
+        const valor = obterPrecoPorTamanho(prod, tamanhoSelecionadoModal);
+        adicionarItemNaComanda({
+            produto_id: prod.id,
+            nome: `${prod.nome} (${tamanhoSelecionadoModal})`,
+            tamanho: tamanhoSelecionadoModal,
+            sabores: prod.nome,
+            quantidade: 1,
+            preco_unitario: valor,
+            subtotal: valor
+        });
+    }
+};
+
+window.abrirModalDoisSabores = function (produtoId) {
+    const prod = todosProdutos.find((p) => Number(p.id) === Number(produtoId));
+    if (!prod) return;
+
+    produtoSelecionadoModal = prod;
+    modoModalAtual = 'DOIS_SABORES';
+    tamanhoSelecionadoModal = definirTamanhoPadrao(prod);
+
+    const modal = document.getElementById('modal-produto');
+    const titulo = document.getElementById('modal-titulo');
+    const desc = document.getElementById('modal-descricao');
+    const blocoSabores = document.getElementById('bloco-sabores');
+    const instrucao = document.getElementById('instrucao-sabores');
     const listaSabores = document.getElementById('lista-sabores');
 
-    if (titulo) titulo.textContent = prod.nome;
-    if (desc) desc.textContent = prod.descricao || '';
+    if (titulo) titulo.textContent = `2 Sabores — A partir de ${prod.nome}`;
+    if (desc) desc.textContent = 'Selecione até 2 sabores. O valor final soma a metade de cada sabor escolhido no tamanho selecionado.';
+    if (blocoSabores) blocoSabores.style.display = 'block';
+    if (instrucao) instrucao.textContent = 'Marque até 2 sabores (cada metade vale 50% do valor do sabor no tamanho escolhido):';
+
+    renderizarSeletorTamanhos(prod);
 
     if (listaSabores) {
         const opcoesMesmaCategoria = todosProdutos.filter(
@@ -212,7 +302,13 @@ window.abrirModalProduto = function (produtoId) {
                 const checked = Number(item.id) === Number(prod.id) ? 'checked' : '';
                 return `
                     <label class="sabor-item">
-                        <input type="checkbox" class="check-sabor" value="${item.id}" ${checked} onchange="validarLimiteSabores(${maxSabores}); atualizarResumoModal()">
+                        <input
+                            type="checkbox"
+                            class="check-sabor"
+                            value="${item.id}"
+                            ${checked}
+                            onchange="validarLimiteDoisSabores(); atualizarResumoModal()"
+                        >
                         <span>${item.nome}</span>
                     </label>
                 `;
@@ -221,85 +317,115 @@ window.abrirModalProduto = function (produtoId) {
     }
 
     atualizarResumoModal();
-    modal.classList.add('ativo', 'aberto', 'show');
-    modal.style.display = 'flex';
+
+    if (modal) {
+        modal.classList.add('ativo');
+        modal.style.display = 'flex';
+    }
 };
 
 window.fecharModalProduto = function () {
     const modal = document.getElementById('modal-produto');
     if (!modal) return;
-    modal.classList.remove('ativo', 'aberto', 'show');
+    modal.classList.remove('ativo');
     modal.style.display = 'none';
     produtoSelecionadoModal = null;
 };
 
 window.selecionarTamanhoModal = function (tam) {
     tamanhoSelecionadoModal = tam;
+    if (produtoSelecionadoModal) {
+        renderizarSeletorTamanhos(produtoSelecionadoModal);
+    }
     atualizarResumoModal();
 };
 
-window.validarLimiteSabores = function (maxSabores) {
+window.validarLimiteDoisSabores = function () {
     const checks = Array.from(document.querySelectorAll('.check-sabor:checked'));
-    if (checks.length > maxSabores) {
+    if (checks.length > 2) {
         checks[checks.length - 1].checked = false;
-        alert(`Você pode escolher no máximo ${maxSabores} sabor(es) neste item.`);
+        alert('Você pode selecionar no máximo 2 sabores.');
     }
 };
 
 window.atualizarResumoModal = function () {
     if (!produtoSelecionadoModal) return;
+    const elTotal = document.getElementById('modal-preco-total');
+    if (!elTotal) return;
+
+    if (modoModalAtual === 'UNICO') {
+        const preco = obterPrecoPorTamanho(produtoSelecionadoModal, tamanhoSelecionadoModal);
+        elTotal.textContent = formatarMoeda(preco);
+        return;
+    }
+
     const checks = Array.from(document.querySelectorAll('.check-sabor:checked'));
     const saboresEscolhidos = checks
         .map((c) => todosProdutos.find((p) => Number(p.id) === Number(c.value)))
         .filter(Boolean);
 
     const listaFinal = saboresEscolhidos.length ? saboresEscolhidos : [produtoSelecionadoModal];
-    const precoCalculado = calcularPrecoSabores(listaFinal, tamanhoSelecionadoModal);
-
-    const elTotal = document.getElementById('modal-preco-total');
-    if (elTotal) elTotal.textContent = formatarMoeda(precoCalculado);
+    const totalMetades = calcularPrecoDoisSabores(listaFinal, tamanhoSelecionadoModal);
+    elTotal.textContent = formatarMoeda(totalMetades);
 };
 
 window.confirmarModalProduto = function () {
     if (!produtoSelecionadoModal) return;
+
+    if (modoModalAtual === 'UNICO') {
+        const precoUnitario = obterPrecoPorTamanho(produtoSelecionadoModal, tamanhoSelecionadoModal);
+        adicionarItemNaComanda({
+            produto_id: produtoSelecionadoModal.id,
+            nome: `${produtoSelecionadoModal.nome} (${tamanhoSelecionadoModal})`,
+            tamanho: tamanhoSelecionadoModal,
+            sabores: produtoSelecionadoModal.nome,
+            quantidade: 1,
+            preco_unitario: precoUnitario,
+            subtotal: precoUnitario
+        });
+        fecharModalProduto();
+        return;
+    }
+
     const checks = Array.from(document.querySelectorAll('.check-sabor:checked'));
     const saboresEscolhidos = checks
         .map((c) => todosProdutos.find((p) => Number(p.id) === Number(c.value)))
         .filter(Boolean);
 
-    const listaFinal = saboresEscolhidos.length ? saboresEscolhidos : [produtoSelecionadoModal];
-    adicionarDiretoAoCarrinho(produtoSelecionadoModal, listaFinal, tamanhoSelecionadoModal);
+    if (!saboresEscolhidos.length) {
+        return alert('Selecione pelo menos 1 sabor.');
+    }
+
+    const precoSomado = calcularPrecoDoisSabores(saboresEscolhidos, tamanhoSelecionadoModal);
+    const nomesSabores = saboresEscolhidos.map((s) => s.nome).join(' / ');
+    const rotuloMetade = saboresEscolhidos.length === 2 ? '1/2 + 1/2' : '1/2';
+
+    adicionarItemNaComanda({
+        produto_id: produtoSelecionadoModal.id,
+        nome: `${nomesSabores} (${rotuloMetade} - ${tamanhoSelecionadoModal})`,
+        tamanho: tamanhoSelecionadoModal,
+        sabores: nomesSabores,
+        quantidade: 1,
+        preco_unitario: precoSomado,
+        subtotal: precoSomado
+    });
+
     fecharModalProduto();
 };
 
 // ==========================================
 // 6. CARRINHO / COMANDA ATUAL
 // ==========================================
-function adicionarDiretoAoCarrinho(produtoBase, sabores, tamanho) {
-    const precoUnitario = calcularPrecoSabores(sabores, tamanho);
-    const nomesSabores = sabores.map((s) => s.nome).join(' / ');
-    const descricaoItem =
-        sabores.length > 1
-            ? `${nomesSabores} (${tamanho})`
-            : `${produtoBase.nome} (${tamanho})`;
-
+function adicionarItemNaComanda(novoItem) {
     const existente = carrinho.find(
-        (item) => item.nome === descricaoItem && Number(item.preco_unitario) === Number(precoUnitario)
+        (item) => item.nome === novoItem.nome && Number(item.preco_unitario) === Number(novoItem.preco_unitario)
     );
 
     if (existente) {
         existente.quantidade += 1;
-        existente.subtotal = existente.quantidade * existente.preco_unitario;
+        existente.subtotal = Number((existente.quantidade * existente.preco_unitario).toFixed(2));
     } else {
-        carrinho.push({
-            produto_id: produtoBase.id,
-            nome: descricaoItem,
-            tamanho,
-            sabores: nomesSabores,
-            quantidade: 1,
-            preco_unitario: precoUnitario,
-            subtotal: precoUnitario
-        });
+        carrinho.push(novoItem);
     }
 
     renderizarCarrinho();

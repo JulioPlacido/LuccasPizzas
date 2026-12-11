@@ -112,7 +112,7 @@ body {
 
 .grid-produtos {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
     gap: 18px;
 }
 
@@ -160,11 +160,9 @@ body {
 
 .card-rodape {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: 10px;
     margin-top: 8px;
-    flex-wrap: wrap;
 }
 
 .preco {
@@ -173,20 +171,48 @@ body {
     color: #fca5a5;
 }
 
-.btn-adicionar {
+/* Botões ESCOLHER (esquerda) e 2 SABORES (direita) */
+.acoes-card-botoes {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.btn-escolher {
     background-color: var(--destaque);
     color: #ffffff;
     border: none;
     border-radius: 8px;
     padding: 8px 12px;
     font-family: inherit;
-    font-size: 0.85rem;
-    font-weight: 600;
+    font-size: 0.8rem;
+    font-weight: 700;
     cursor: pointer;
+    transition: background-color 0.2s ease;
 }
 
-.btn-adicionar:hover {
+.btn-escolher:hover {
     background-color: var(--destaque-hover);
+}
+
+.btn-dois-sabores {
+    background-color: var(--superficie-2);
+    color: #ffffff;
+    border: 1px solid var(--destaque);
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-dois-sabores:hover {
+    background-color: var(--destaque);
+    color: #ffffff;
 }
 
 /* Comanda atual */
@@ -363,7 +389,7 @@ body {
     border: 1px solid var(--borda);
     border-radius: 12px;
     width: 100%;
-    max-width: 460px;
+    max-width: 470px;
     padding: 18px;
     display: flex;
     flex-direction: column;
@@ -384,7 +410,8 @@ body {
     cursor: pointer;
 }
 
-.modal-desc {
+.modal-desc,
+.instrucao-sabores {
     font-size: 0.85rem;
     color: var(--texto-suave);
 }
@@ -392,6 +419,7 @@ body {
 .modal-tamanhos {
     display: flex;
     gap: 8px;
+    flex-wrap: wrap;
 }
 
 .btn-tamanho {
@@ -400,14 +428,27 @@ body {
     color: var(--texto);
     border: 1px solid var(--borda);
     border-radius: 8px;
-    padding: 8px;
+    padding: 9px 10px;
     font-family: inherit;
+    font-size: 0.84rem;
     font-weight: 600;
     cursor: pointer;
 }
 
+.btn-tamanho.ativo {
+    background-color: var(--destaque);
+    border-color: var(--destaque);
+    color: #ffffff;
+}
+
+.bloco-sabores {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
 .lista-sabores {
-    max-height: 200px;
+    max-height: 210px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -422,6 +463,7 @@ body {
     padding: 8px 10px;
     border-radius: 8px;
     font-size: 0.88rem;
+    cursor: pointer;
 }
 
 .modal-rodape {
