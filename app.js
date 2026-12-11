@@ -1,18 +1,23 @@
 // ==========================================
 // 1. CONFIGURAÇÃO SUPABASE (LUCCAS PIZZAS)
 // ==========================================
-const SUPABASE_URL = 'https://ofxbuxjljweectdmvznk.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZWN0ZG12em5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5Njk2NTYsImV4cCI6MjExMjU0NTY1Nn0.bXCw_jZ7l9DpPESvEXANQu-fmPSy_I-7WukyRQAw6qI';
+const SUPABASE_URL = 'https://ofxbuxjljweetdmyznk.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZXRkbXl6bmsiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc2NTQyMTM5NSwiZXhwIjoyMDgxMDk3Mzk1fQ.PLACEHOLDER_SUBSTITUA_PELA_SUA_CHAVE_ANON_COMPLETA';
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let todosProdutos = [];
+let todasComandas = [];
 let categoriaAtual = 'PIZZAS SALGADAS';
 let carrinho = [];
 let modalidadePedido = 'Retirada';
 let produtoSelecionadoModal = null;
-let modoModalAtual = 'UNICO'; // 'UNICO' (botão ESCOLHER) ou 'DOIS_SABORES' (botão 2 SABORES)
+let modoModalAtual = 'UNICO';
 let tamanhoSelecionadoModal = 'G';
+
+// Estado da impressora Bluetooth RP80-PLUS
+let btDeviceRP80 = null;
+let btCharacteristicRP80 = null;
 
 // ==========================================
 // 2. INICIALIZAÇÃO AUTOMÁTICA
@@ -29,7 +34,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (document.getElementById('form-produto')) {
         configurarFormularioAdmin();
         renderizarListaAdmin();
-        carregarComandasAdmin();
+        await carregarComandasAdmin();
     }
 });
 
@@ -113,6 +118,34 @@ function categoriaCombate(catProduto, catAba) {
     if (a.includes('BEBIDA') && p.includes('BEBIDA')) return true;
 
     return p.includes(a) || a.includes(p);
+}
+
+// Helpers de data local (YYYY-MM-DD e YYYY-MM)
+function obterChaveDiaLocal(isoOrDate) {
+    const d = isoOrDate ? new Date(isoOrDate) : new Date();
+    if (Number.isNaN(d.getTime())) return '';
+    const ano = d.getFullYear();
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    const dia = String(d.getDate()).padStart(2, '0');
+    return `${ano}-${mes}-${dia}`;
+}
+
+function obterChaveMesLocal(isoOrDate) {
+    const chaveDia = obterChaveDiaLocal(isoOrDate);
+    return chaveDia ? chaveDia.slice(0, 7) : '';
+}
+
+function formatarDataHoraBR(isoOrDate) {
+    const d = isoOrDate ? new Date(isoOrDate) : new Date();
+    if (Number.isNaN(d.getTime())) return '-';
+    return d.toLocaleString('pt-BR');
+}
+
+function formatarDiaBR(chaveDia) {
+    if (!chaveDia) return '-';
+    const partes = chaveDia.split('-');
+    if (partes.length !== 3) return chaveDia;
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
 }
 
 // ==========================================
@@ -554,8 +587,32 @@ window.enviarComanda = async function () {
 };
 
 // ==========================================
-// 7. PAINEL DE CONTROLE (ADMIN.HTML)
+// 7. PAINEL ADMIN: ABAS, PRODUTOS, PEDIDOS, RELATÓRIO E ENTREGAS
 // ==========================================
+window.alternarAbaAdmin = function (nomeAba) {
+    document.querySelectorAll('.aba-admin').forEach((btn) => {
+        btn.classList.toggle('ativa', btn.dataset.abaAdmin === nomeAba);
+    });
+
+    const mapaSecoes = {
+        produtos: 'sec-admin-produtos',
+        pedidos: 'sec-admin-pedidos',
+        relatorio: 'sec-admin-relatorio',
+        entregas: 'sec-admin-entregas'
+    };
+
+    Object.entries(mapaSecoes).forEach(([chave, idSecao]) => {
+        const el = document.getElementById(idSecao);
+        if (el) {
+            el.classList.toggle('ativa', chave === nomeAba);
+        }
+    });
+
+    if (nomeAba === 'pedidos') renderizarPedidosAdmin();
+    if (nomeAba === 'relatorio') renderizarRelatorioVendas();
+    if (nomeAba === 'entregas') renderizarEntregasAdmin();
+};
+
 function configurarFormularioAdmin() {
     const form = document.getElementById('form-produto');
     if (!form) return;
@@ -657,6 +714,7 @@ window.editarProdutoAdmin = function (id) {
     const prod = todosProdutos.find((p) => Number(p.id) === Number(id));
     if (!prod) return;
 
+    alternarAbaAdmin('produtos');
     if (document.getElementById('prod-id')) document.getElementById('prod-id').value = prod.id;
     if (document.getElementById('prod-categoria')) document.getElementById('prod-categoria').value = prod.categoria || '';
     if (document.getElementById('prod-nome')) document.getElementById('prod-nome').value = prod.nome || '';
@@ -709,55 +767,194 @@ function renderizarListaAdmin() {
 }
 
 async function carregarComandasAdmin() {
-    const container = document.getElementById('lista-comandas-admin');
-    if (!container) return;
-
     const { data, error } = await db
         .from('comandas')
         .select('*')
         .order('created_at', { ascending: false })
-        .limit(20);
+        .limit(300);
 
     if (error) {
         console.error('Erro ao carregar comandas:', error);
-        container.innerHTML = `<p>Erro ao carregar comandas: ${error.message}</p>`;
+        const container = document.getElementById('lista-comandas-admin');
+        if (container) container.innerHTML = `<p>Erro ao carregar pedidos: ${error.message}</p>`;
         return;
     }
 
-    const comandas = data || [];
-    if (!comandas.length) {
-        container.innerHTML = '<p>Nenhuma comanda registrada ainda.</p>';
+    todasComandas = data || [];
+    renderizarPedidosAdmin();
+    renderizarRelatorioVendas();
+    renderizarEntregasAdmin();
+}
+
+function formatarItensComanda(cmd) {
+    if (!Array.isArray(cmd.itens) || !cmd.itens.length) return 'Sem itens';
+    return cmd.itens
+        .map((i) => `${i.quantidade || 1}x ${i.nome} (${formatarMoeda(i.subtotal || i.preco_unitario || 0)})`)
+        .join(' | ');
+}
+
+function criarCardComandaHTML(cmd, opcoes = {}) {
+    const { mostrarVisualizar = false } = opcoes;
+    const itensResumo = formatarItensComanda(cmd);
+
+    return `
+        <div class="card-comanda">
+            <div class="card-comanda-info">
+                <strong>#${cmd.id} — ${cmd.cliente_nome || 'Cliente'}</strong>
+                <p>Data: ${formatarDataHoraBR(cmd.created_at)} | Modalidade: <b>${cmd.tipo_pedido || 'Retirada'}</b> | Pagamento: ${cmd.forma_pagamento || '-'}</p>
+                <p>Status: <b>${cmd.status || 'Novo'}</b> | Itens: ${itensResumo}</p>
+                ${cmd.cliente_telefone ? `<small>Tel: ${cmd.cliente_telefone}</small>` : ''}
+                ${cmd.endereco ? `<small> — Endereço: ${cmd.endereco}</small>` : ''}
+                ${cmd.observacoes ? `<p><small>Obs: ${cmd.observacoes}</small></p>` : ''}
+            </div>
+            <div class="comanda-total">
+                <strong>${formatarMoeda(cmd.total)}</strong>
+                <select onchange="atualizarStatusComanda(${cmd.id}, this.value)">
+                    <option value="Novo" ${cmd.status === 'Novo' ? 'selected' : ''}>Novo</option>
+                    <option value="Preparando" ${cmd.status === 'Preparando' ? 'selected' : ''}>Preparando</option>
+                    <option value="Saiu para entrega" ${cmd.status === 'Saiu para entrega' ? 'selected' : ''}>Saiu para entrega</option>
+                    <option value="Concluído" ${cmd.status === 'Concluído' ? 'selected' : ''}>Concluído</option>
+                </select>
+                <div class="acoes-comanda">
+                    ${mostrarVisualizar ? `<button type="button" class="btn-acao-cmd" onclick="visualizarComanda(${cmd.id})">Visualizar</button>` : ''}
+                    <button type="button" class="btn-acao-cmd btn-imprimir-cmd" onclick="imprimirComandaRP80(${cmd.id})">Reimprimir / RP80</button>
+                    <button type="button" class="btn-acao-cmd btn-excluir-cmd" onclick="excluirComanda(${cmd.id})">Excluir</button>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function renderizarPedidosAdmin() {
+    const container = document.getElementById('lista-comandas-admin');
+    if (!container) return;
+
+    if (!todasComandas.length) {
+        container.innerHTML = '<p>Nenhum pedido registrado ainda.</p>';
         return;
     }
 
-    container.innerHTML = comandas
-        .map((cmd) => {
-            const itensTexto = Array.isArray(cmd.itens)
-                ? cmd.itens.map((i) => `${i.quantidade || 1}x ${i.nome}`).join(', ')
-                : '';
+    container.innerHTML = todasComandas
+        .map((cmd) => criarCardComandaHTML(cmd, { mostrarVisualizar: true }))
+        .join('');
+}
 
+function renderizarRelatorioVendas() {
+    const container = document.getElementById('lista-relatorio-vendas');
+    const resumoEl = document.getElementById('resumo-relatorio');
+    if (!container) return;
+
+    const diaFiltro = (document.getElementById('filtro-relatorio-dia')?.value || '').trim();
+    const mesFiltro = (document.getElementById('filtro-relatorio-mes')?.value || '').trim();
+
+    const filtradas = todasComandas.filter((cmd) => {
+        const chaveDia = obterChaveDiaLocal(cmd.created_at);
+        const chaveMes = obterChaveMesLocal(cmd.created_at);
+
+        if (diaFiltro && chaveDia !== diaFiltro) return false;
+        if (!diaFiltro && mesFiltro && chaveMes !== mesFiltro) return false;
+        return true;
+    });
+
+    const totalFaturado = filtradas.reduce((acc, cmd) => acc + Number(cmd.total || 0), 0);
+
+    if (resumoEl) {
+        const rotuloPeriodo = diaFiltro
+            ? `Dia ${formatarDiaBR(diaFiltro)}`
+            : mesFiltro
+                ? `Mês ${mesFiltro}`
+                : 'Todo o período';
+
+        resumoEl.innerHTML = `
+            <div class="card-resumo">
+                <span>Período</span>
+                <strong>${rotuloPeriodo}</strong>
+            </div>
+            <div class="card-resumo">
+                <span>Vendas / Pedidos</span>
+                <strong>${filtradas.length}</strong>
+            </div>
+            <div class="card-resumo">
+                <span>Total em Vendas</span>
+                <strong>${formatarMoeda(totalFaturado)}</strong>
+            </div>
+        `;
+    }
+
+    if (!filtradas.length) {
+        container.innerHTML = '<p>Nenhuma venda encontrada para o filtro selecionado.</p>';
+        return;
+    }
+
+    container.innerHTML = filtradas
+        .map((cmd) => criarCardComandaHTML(cmd, { mostrarVisualizar: true }))
+        .join('');
+}
+
+window.limparFiltrosRelatorio = function () {
+    if (document.getElementById('filtro-relatorio-dia')) document.getElementById('filtro-relatorio-dia').value = '';
+    if (document.getElementById('filtro-relatorio-mes')) document.getElementById('filtro-relatorio-mes').value = '';
+    renderizarRelatorioVendas();
+};
+
+function renderizarEntregasAdmin() {
+    const container = document.getElementById('lista-entregas-admin');
+    if (!container) return;
+
+    const diaFiltro = (document.getElementById('filtro-entrega-dia')?.value || '').trim();
+    const busca = normalizarTexto(document.getElementById('filtro-entrega-busca')?.value || '');
+
+    const entregas = todasComandas.filter((cmd) => {
+        const tipo = normalizarTexto(cmd.tipo_pedido);
+        if (!tipo.includes('ENTREGA')) return false;
+
+        const chaveDia = obterChaveDiaLocal(cmd.created_at);
+        if (diaFiltro && chaveDia !== diaFiltro) return false;
+
+        if (busca) {
+            const alvo = normalizarTexto(`${cmd.cliente_nome || ''} ${cmd.endereco || ''} ${cmd.cliente_telefone || ''}`);
+            if (!alvo.includes(busca)) return false;
+        }
+
+        return true;
+    });
+
+    if (!entregas.length) {
+        container.innerHTML = '<p>Nenhuma entrega encontrada para o filtro selecionado.</p>';
+        return;
+    }
+
+    // Agrupa por dia
+    const gruposPorDia = entregas.reduce((acc, cmd) => {
+        const chaveDia = obterChaveDiaLocal(cmd.created_at) || 'sem-data';
+        if (!acc[chaveDia]) acc[chaveDia] = [];
+        acc[chaveDia].push(cmd);
+        return acc;
+    }, {});
+
+    container.innerHTML = Object.entries(gruposPorDia)
+        .map(([chaveDia, listaDia]) => {
+            const subtotalDia = listaDia.reduce((soma, c) => soma + Number(c.total || 0), 0);
             return `
-                <div class="card-comanda">
-                    <div>
-                        <strong>#${cmd.id} — ${cmd.cliente_nome}</strong>
-                        <p>${cmd.tipo_pedido} | Pagamento: ${cmd.forma_pagamento} | Status: <b>${cmd.status || 'Novo'}</b></p>
-                        <p>${itensTexto}</p>
-                        ${cmd.endereco ? `<small>Endereço: ${cmd.endereco}</small>` : ''}
+                <div class="grupo-dia-entregas">
+                    <div class="cabecalho-dia-entrega">
+                        <h3>Dia ${formatarDiaBR(chaveDia)} (${listaDia.length} entrega(s))</h3>
+                        <strong>Total do dia: ${formatarMoeda(subtotalDia)}</strong>
                     </div>
-                    <div class="comanda-total">
-                        <strong>${formatarMoeda(cmd.total)}</strong>
-                        <select onchange="atualizarStatusComanda(${cmd.id}, this.value)">
-                            <option value="Novo" ${cmd.status === 'Novo' ? 'selected' : ''}>Novo</option>
-                            <option value="Preparando" ${cmd.status === 'Preparando' ? 'selected' : ''}>Preparando</option>
-                            <option value="Saiu para entrega" ${cmd.status === 'Saiu para entrega' ? 'selected' : ''}>Saiu para entrega</option>
-                            <option value="Concluído" ${cmd.status === 'Concluído' ? 'selected' : ''}>Concluído</option>
-                        </select>
+                    <div class="lista-comandas-admin">
+                        ${listaDia.map((cmd) => criarCardComandaHTML(cmd, { mostrarVisualizar: true })).join('')}
                     </div>
                 </div>
             `;
         })
         .join('');
 }
+
+window.limparFiltrosEntregas = function () {
+    if (document.getElementById('filtro-entrega-dia')) document.getElementById('filtro-entrega-dia').value = '';
+    if (document.getElementById('filtro-entrega-busca')) document.getElementById('filtro-entrega-busca').value = '';
+    renderizarEntregasAdmin();
+};
 
 window.atualizarStatusComanda = async function (id, novoStatus) {
     const { error } = await db
@@ -771,4 +968,235 @@ window.atualizarStatusComanda = async function (id, novoStatus) {
     }
 
     await carregarComandasAdmin();
+};
+
+window.excluirComanda = async function (id) {
+    if (!confirm(`Deseja realmente excluir a comanda #${id}?`)) return;
+
+    const { error } = await db.from('comandas').delete().eq('id', id);
+    if (error) {
+        console.error('Erro ao excluir comanda:', error);
+        return alert('Erro ao excluir comanda: ' + error.message);
+    }
+
+    await carregarComandasAdmin();
+};
+
+// ==========================================
+// 8. VISUALIZAÇÃO E IMPRESSÃO BLUETOOTH RP80-PLUS
+// ==========================================
+function montarTextoCupomRP80(cmd) {
+    const linhas = [];
+    linhas.push('==============================');
+    linhas.push('        LUCCAS PIZZAS         ');
+    linhas.push('==============================');
+    linhas.push(`Comanda: #${cmd.id}`);
+    linhas.push(`Data: ${formatarDataHoraBR(cmd.created_at)}`);
+    linhas.push(`Cliente: ${cmd.cliente_nome || '-'}`);
+    if (cmd.cliente_telefone) linhas.push(`Tel: ${cmd.cliente_telefone}`);
+    linhas.push(`Tipo: ${cmd.tipo_pedido || 'Retirada'}`);
+    if (cmd.endereco) linhas.push(`End: ${cmd.endereco}`);
+    linhas.push(`Pagamento: ${cmd.forma_pagamento || '-'}`);
+    linhas.push('------------------------------');
+    linhas.push('ITENS:');
+
+    if (Array.isArray(cmd.itens) && cmd.itens.length) {
+        cmd.itens.forEach((item) => {
+            const qtd = item.quantidade || 1;
+            const sub = formatarMoeda(item.subtotal || item.preco_unitario || 0);
+            linhas.push(`${qtd}x ${item.nome}`);
+            linhas.push(`   Subtotal: ${sub}`);
+        });
+    } else {
+        linhas.push('Sem itens listados');
+    }
+
+    if (cmd.observacoes) {
+        linhas.push('------------------------------');
+        linhas.push(`Obs: ${cmd.observacoes}`);
+    }
+
+    linhas.push('------------------------------');
+    linhas.push(`TOTAL: ${formatarMoeda(cmd.total)}`);
+    linhas.push('==============================');
+    linhas.push('');
+    return linhas.join('\n');
+}
+
+window.visualizarComanda = function (id) {
+    const cmd = todasComandas.find((c) => Number(c.id) === Number(id));
+    if (!cmd) return;
+
+    const modal = document.getElementById('modal-comanda');
+    const titulo = document.getElementById('modal-comanda-titulo');
+    const preview = document.getElementById('cupom-preview');
+    const btnImprimir = document.getElementById('btn-imprimir-modal-comanda');
+
+    if (titulo) titulo.textContent = `Comanda #${cmd.id} — ${cmd.cliente_nome || ''}`;
+    if (preview) preview.textContent = montarTextoCupomRP80(cmd);
+    if (btnImprimir) {
+        btnImprimir.onclick = () => imprimirComandaRP80(cmd.id);
+    }
+
+    if (modal) {
+        modal.classList.add('ativo');
+        modal.style.display = 'flex';
+    }
+};
+
+window.fecharModalComanda = function () {
+    const modal = document.getElementById('modal-comanda');
+    if (!modal) return;
+    modal.classList.remove('ativo');
+    modal.style.display = 'none';
+};
+
+function atualizarBotaoBluetoothUI(conectado, nomeDispositivo = '') {
+    const btn = document.getElementById('btn-bluetooth-rp80');
+    if (!btn) return;
+    btn.classList.toggle('conectado', conectado);
+    btn.textContent = conectado
+        ? `BT RP80-PLUS: ${nomeDispositivo || 'Conectada'}`
+        : 'BT RP80-PLUS: Desconectada';
+}
+
+window.conectarImpressoraBluetooth = async function () {
+    if (!navigator.bluetooth) {
+        return alert(
+            'Seu navegador não suporta Web Bluetooth direto. Use Chrome/Edge no Android ou Windows, ou use a impressão do cupom para enviar ao app da RP80-PLUS.'
+        );
+    }
+
+    try {
+        const device = await navigator.bluetooth.requestDevice({
+            acceptAllDevices: true,
+            optionalServices: [
+                '000018f0-0000-1000-8000-00805f9b34fb',
+                'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+                '49535343-fe7d-4ae5-8fa9-9fafd205e455'
+            ]
+        });
+
+        const server = await device.gatt.connect();
+        const services = await server.getPrimaryServices();
+
+        let characteristicEncontrada = null;
+        for (const service of services) {
+            const chars = await service.getCharacteristics();
+            for (const ch of chars) {
+                if (ch.properties.write || ch.properties.writeWithoutResponse) {
+                    characteristicEncontrada = ch;
+                    break;
+                }
+            }
+            if (characteristicEncontrada) break;
+        }
+
+        if (!characteristicEncontrada) {
+            return alert('Dispositivo conectado via Bluetooth, mas nenhuma característica de escrita ESC/POS foi exposta.');
+        }
+
+        btDeviceRP80 = device;
+        btCharacteristicRP80 = characteristicEncontrada;
+        device.addEventListener('gattserverdisconnected', () => {
+            btCharacteristicRP80 = null;
+            atualizarBotaoBluetoothUI(false);
+        });
+
+        atualizarBotaoBluetoothUI(true, device.name || 'RP80-PLUS');
+        alert(`Impressora Bluetooth "${device.name || 'RP80-PLUS'}" conectada com sucesso!`);
+    } catch (err) {
+        console.error('Erro Bluetooth RP80-PLUS:', err);
+        if (err.name !== 'NotFoundError') {
+            alert('Não foi possível conectar via Bluetooth na RP80-PLUS: ' + err.message);
+        }
+    }
+};
+
+function enviarCupomViaJanelaImpressao(textoCupom) {
+    const janela = window.open('', '_blank', 'width=420,height=640');
+    if (!janela) {
+        return alert('Permita pop-ups no navegador para abrir o cupom de impressão.');
+    }
+
+    const textoSeguro = textoCupom
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    janela.document.write(`
+        <!DOCTYPE html>
+        <html lang="pt-BR">
+        <head>
+            <meta charset="UTF-8">
+            <title>Cupom RP80-PLUS - Luccas Pizzas</title>
+            <style>
+                @page { size: 80mm auto; margin: 4mm; }
+                body {
+                    font-family: 'Courier New', monospace;
+                    font-size: 12px;
+                    line-height: 1.35;
+                    margin: 0;
+                    padding: 4px;
+                    color: #000;
+                }
+                pre {
+                    white-space: pre-wrap;
+                    word-break: break-word;
+                    margin: 0;
+                }
+            </style>
+        </head>
+        <body>
+            <pre>${textoSeguro}</pre>
+            <script>
+                window.onload = function () {
+                    window.print();
+                };
+            <\/script>
+        </body>
+        </html>
+    `);
+    janela.document.close();
+}
+
+window.imprimirComandaRP80 = async function (id) {
+    const cmd = todasComandas.find((c) => Number(c.id) === Number(id));
+    if (!cmd) return;
+
+    const textoCupom = montarTextoCupomRP80(cmd);
+
+    if (btCharacteristicRP80) {
+        try {
+            // Comando ESC/POS básico: inicializar impressora + texto + avanço + corte parcial
+            const encoder = new TextEncoder();
+            const initCmd = new Uint8Array([0x1b, 0x40]);
+            const feedCutCmd = new Uint8Array([0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x41, 0x03]);
+            const corpoBytes = encoder.encode(textoCupom);
+
+            const payload = new Uint8Array(initCmd.length + corpoBytes.length + feedCutCmd.length);
+            payload.set(initCmd, 0);
+            payload.set(corpoBytes, initCmd.length);
+            payload.set(feedCutCmd, initCmd.length + corpoBytes.length);
+
+            // Envia em blocos de até 180 bytes para estabilidade BLE
+            const tamanhoBloco = 180;
+            for (let i = 0; i < payload.length; i += tamanhoBloco) {
+                const fatia = payload.slice(i, i + tamanhoBloco);
+                if (btCharacteristicRP80.properties.writeWithoutResponse) {
+                    await btCharacteristicRP80.writeValueWithoutResponse(fatia);
+                } else {
+                    await btCharacteristicRP80.writeValue(fatia);
+                }
+            }
+
+            alert(`Comanda #${cmd.id} enviada para a impressora RP80-PLUS!`);
+            return;
+        } catch (err) {
+            console.error('Falha ao enviar para RP80-PLUS via Bluetooth:', err);
+            alert('Falha no envio direto via Bluetooth (' + err.message + '). Abrindo janela de impressão...');
+        }
+    }
+
+    enviarCupomViaJanelaImpressao(textoCupom);
 };

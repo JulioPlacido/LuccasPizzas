@@ -36,7 +36,7 @@ body {
     background-color: var(--superficie);
     border-bottom: 1px solid var(--borda);
     padding: 18px 0;
-    margin-bottom: 24px;
+    margin-bottom: 20px;
 }
 
 .header-conteudo {
@@ -48,13 +48,38 @@ body {
 }
 
 .topo-site h1 {
-    font-size: 1.5rem;
+    font-size: 1.45rem;
     font-weight: 700;
 }
 
 .subtitulo {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     color: var(--texto-suave);
+}
+
+.acoes-topo-admin {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.btn-bluetooth {
+    background-color: var(--superficie-2);
+    color: #93c5fd;
+    border: 1px solid #3b82f6;
+    padding: 9px 14px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 0.84rem;
+    cursor: pointer;
+}
+
+.btn-bluetooth.conectado {
+    background-color: #14532d;
+    border-color: #22c55e;
+    color: #dcfce7;
 }
 
 .btn-admin-link {
@@ -62,16 +87,58 @@ body {
     background-color: var(--superficie-2);
     color: var(--texto);
     border: 1px solid var(--borda);
-    padding: 10px 16px;
+    padding: 9px 15px;
     border-radius: 8px;
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     transition: background-color 0.2s ease;
 }
 
 .btn-admin-link:hover {
     background-color: var(--destaque);
     border-color: var(--destaque);
+}
+
+/* Navegação das páginas / abas do Admin */
+.abas-admin {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.aba-admin {
+    background-color: var(--superficie);
+    color: var(--texto-suave);
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.aba-admin.ativa,
+.aba-admin:hover {
+    background-color: var(--destaque);
+    border-color: var(--destaque);
+    color: #ffffff;
+}
+
+.secao-admin {
+    display: none;
+    padding-bottom: 40px;
+}
+
+.secao-admin.ativa {
+    display: block;
+}
+
+.secao-admin.layout-admin.ativa {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
 }
 
 /* Layout principal do cardápio + comanda atual */
@@ -171,7 +238,6 @@ body {
     color: #fca5a5;
 }
 
-/* Botões ESCOLHER (esquerda) e 2 SABORES (direita) */
 .acoes-card-botoes {
     display: flex;
     justify-content: space-between;
@@ -190,7 +256,6 @@ body {
     font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
-    transition: background-color 0.2s ease;
 }
 
 .btn-escolher:hover {
@@ -207,12 +272,10 @@ body {
     font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
-    transition: all 0.2s ease;
 }
 
 .btn-dois-sabores:hover {
     background-color: var(--destaque);
-    color: #ffffff;
 }
 
 /* Comanda atual */
@@ -389,7 +452,7 @@ body {
     border: 1px solid var(--borda);
     border-radius: 12px;
     width: 100%;
-    max-width: 470px;
+    max-width: 480px;
     padding: 18px;
     display: flex;
     flex-direction: column;
@@ -472,6 +535,7 @@ body {
     align-items: center;
     gap: 10px;
     margin-top: 6px;
+    flex-wrap: wrap;
 }
 
 .btn-confirmar-modal {
@@ -485,14 +549,19 @@ body {
     cursor: pointer;
 }
 
-/* Painel Admin */
-.layout-admin {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 24px;
-    padding-bottom: 40px;
+.cupom-preview {
+    background-color: #111114;
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    padding: 12px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.82rem;
+    white-space: pre-wrap;
+    max-height: 320px;
+    overflow-y: auto;
 }
 
+/* Painel Admin */
 .painel-card {
     background-color: var(--superficie);
     border: 1px solid var(--borda);
@@ -503,6 +572,68 @@ body {
 .painel-card h2 {
     font-size: 1.15rem;
     margin-bottom: 16px;
+}
+
+.cabecalho-secao-admin {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.cabecalho-secao-admin h2 {
+    margin-bottom: 0;
+}
+
+.btn-secundario-admin {
+    background-color: var(--superficie-2);
+    color: var(--texto);
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.filtros-barra {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    align-items: end;
+    margin-bottom: 16px;
+}
+
+.acao-limpar-filtro {
+    margin-bottom: 12px;
+}
+
+.resumo-relatorio-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.card-resumo {
+    background-color: var(--superficie-2);
+    border: 1px solid var(--borda);
+    border-radius: 10px;
+    padding: 14px;
+}
+
+.card-resumo span {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--texto-suave);
+}
+
+.card-resumo strong {
+    font-size: 1.1rem;
+    color: #4ade80;
 }
 
 .grade-precos {
@@ -548,7 +679,30 @@ body {
 .lista-comandas-admin {
     display: flex;
     flex-direction: column;
+    gap: 12px;
+}
+
+.grupo-dia-entregas {
+    display: flex;
+    flex-direction: column;
     gap: 10px;
+    margin-bottom: 18px;
+}
+
+.cabecalho-dia-entrega {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background-color: var(--superficie-2);
+    border-left: 4px solid var(--destaque);
+    padding: 10px 14px;
+    border-radius: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.cabecalho-dia-entrega h3 {
+    font-size: 0.98rem;
 }
 
 .item-admin,
@@ -556,7 +710,7 @@ body {
     background-color: var(--superficie-2);
     border: 1px solid var(--borda);
     border-radius: 8px;
-    padding: 12px;
+    padding: 14px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -564,25 +718,33 @@ body {
     flex-wrap: wrap;
 }
 
+.card-comanda-info {
+    flex: 1;
+    min-width: 240px;
+}
+
 .item-admin strong,
 .card-comanda strong {
     display: block;
-    font-size: 0.92rem;
+    font-size: 0.95rem;
 }
 
 .item-admin span,
 .card-comanda p,
 .card-comanda small {
-    font-size: 0.82rem;
+    font-size: 0.83rem;
     color: var(--texto-suave);
 }
 
-.acoes-admin {
+.acoes-admin,
+.acoes-comanda {
     display: flex;
     gap: 8px;
+    flex-wrap: wrap;
 }
 
-.acoes-admin button {
+.acoes-admin button,
+.btn-acao-cmd {
     background-color: var(--superficie);
     color: var(--texto);
     border: 1px solid var(--borda);
@@ -590,18 +752,25 @@ body {
     padding: 6px 10px;
     font-family: inherit;
     font-size: 0.8rem;
+    font-weight: 600;
     cursor: pointer;
 }
 
-.coluna-comandas-admin {
-    grid-column: 1 / -1;
+.btn-imprimir-cmd {
+    border-color: #3b82f6;
+    color: #93c5fd;
+}
+
+.btn-excluir-cmd {
+    border-color: #f43f5e;
+    color: #fda4af;
 }
 
 .comanda-total {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 6px;
+    gap: 8px;
 }
 
 .comanda-total select {
@@ -616,7 +785,7 @@ body {
 
 @media (max-width: 900px) {
     .layout-principal,
-    .layout-admin {
+    .secao-admin.layout-admin.ativa {
         grid-template-columns: 1fr;
     }
 
