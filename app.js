@@ -1168,7 +1168,7 @@ async function enviarTextoParaBluetoothRP80(textoCupom, idComanda) {
 }
 
 function enviarCupomViaJanelaImpressao(textoCupom) {
-    const janela = window.open('', '_blank', 'width=440,height=680');
+    const janela = window.open('', '_blank', 'width=460,height=720');
     if (!janela) {
         return alert('Permita pop-ups no navegador para abrir o cupom de impressão.');
     }
@@ -1185,14 +1185,14 @@ function enviarCupomViaJanelaImpressao(textoCupom) {
             <meta charset="UTF-8">
             <title>Cupom RP80-PLUS - Luccas Pizzas</title>
             <style>
-                @page { size: 80mm auto; margin: 3mm; }
+                @page { size: 80mm auto; margin: 2mm; }
                 body {
                     font-family: 'Courier New', monospace;
-                    font-size: 16px;
+                    font-size: 20px;
                     font-weight: 900;
-                    line-height: 1.4;
+                    line-height: 1.35;
                     margin: 0;
-                    padding: 4px;
+                    padding: 2px;
                     color: #000000;
                     -webkit-font-smoothing: none;
                 }
@@ -1200,7 +1200,7 @@ function enviarCupomViaJanelaImpressao(textoCupom) {
                     white-space: pre-wrap;
                     word-break: break-word;
                     margin: 0;
-                    font-size: 16px;
+                    font-size: 20px;
                     font-weight: 900;
                     color: #000000;
                 }

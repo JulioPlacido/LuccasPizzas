@@ -555,12 +555,12 @@ body {
     border-radius: 8px;
     padding: 14px;
     font-family: 'Courier New', monospace;
-    font-size: 1rem;
+    font-size: 1.2rem;
     font-weight: 700;
     color: #ffffff;
     line-height: 1.45;
     white-space: pre-wrap;
-    max-height: 340px;
+    max-height: 360px;
     overflow-y: auto;
 }
 
