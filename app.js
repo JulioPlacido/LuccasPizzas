@@ -1,6 +1,6 @@
 // SUBSTITUA PELAS SUAS CREDENCIAIS DO SUPABASE:
 const SUPABASE_URL = 'https://ofxbuxjljweectdmvznk.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_tsL2_OKwqHTkIXyIAtfAkg_Z0WCWy4t';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZWN0ZG12em5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5Njk2NTYsImV4cCI6MjExMjU0NTY1Nn0.bXCw_jZ7l9DpPESvEXANQu-fmPSy_I-7WukyRQAw6qI';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let todosProdutos = [];
