@@ -570,11 +570,21 @@ window.enviarComanda = async function () {
         status: 'Novo'
     };
 
-    const { error } = await db.from('comandas').insert([novaComanda]).select();
+    const { data, error } = await db.from('comandas').insert([novaComanda]).select();
 
     if (error) {
         console.error('Erro ao salvar comanda:', error);
         return alert('Erro ao salvar comanda: ' + error.message);
+    }
+
+    const comandaSalva = (Array.isArray(data) && data[0]) ? data[0] : {
+        ...novaComanda,
+        id: 'NOVO',
+        created_at: new Date().toISOString()
+    };
+
+    if (!todasComandas.some((c) => Number(c.id) === Number(comandaSalva.id))) {
+        todasComandas.unshift(comandaSalva);
     }
 
     alert('Comanda lançada com sucesso!');
@@ -584,6 +594,10 @@ window.enviarComanda = async function () {
     if (document.getElementById('cliente-endereco')) document.getElementById('cliente-endereco').value = '';
     if (document.getElementById('observacoes-pedido')) document.getElementById('observacoes-pedido').value = '';
     renderizarCarrinho();
+
+    if (btCharacteristicRP80 && btDeviceRP80?.gatt?.connected) {
+        await enviarTextoParaBluetoothRP80(montarTextoCupomRP80(comandaSalva), comandaSalva.id);
+    }
 };
 
 // ==========================================
@@ -924,7 +938,6 @@ function renderizarEntregasAdmin() {
         return;
     }
 
-    // Agrupa por dia
     const gruposPorDia = entregas.reduce((acc, cmd) => {
         const chaveDia = obterChaveDiaLocal(cmd.created_at) || 'sem-data';
         if (!acc[chaveDia]) acc[chaveDia] = [];
@@ -1023,34 +1036,6 @@ function montarTextoCupomRP80(cmd) {
     return linhas.join('\n');
 }
 
-window.visualizarComanda = function (id) {
-    const cmd = todasComandas.find((c) => Number(c.id) === Number(id));
-    if (!cmd) return;
-
-    const modal = document.getElementById('modal-comanda');
-    const titulo = document.getElementById('modal-comanda-titulo');
-    const preview = document.getElementById('cupom-preview');
-    const btnImprimir = document.getElementById('btn-imprimir-modal-comanda');
-
-    if (titulo) titulo.textContent = `Comanda #${cmd.id} — ${cmd.cliente_nome || ''}`;
-    if (preview) preview.textContent = montarTextoCupomRP80(cmd);
-    if (btnImprimir) {
-        btnImprimir.onclick = () => imprimirComandaRP80(cmd.id);
-    }
-
-    if (modal) {
-        modal.classList.add('ativo');
-        modal.style.display = 'flex';
-    }
-};
-
-window.fecharModalComanda = function () {
-    const modal = document.getElementById('modal-comanda');
-    if (!modal) return;
-    modal.classList.remove('ativo');
-    modal.style.display = 'none';
-};
-
 function atualizarBotaoBluetoothUI(conectado, nomeDispositivo = '') {
     const btn = document.getElementById('btn-bluetooth-rp80');
     if (!btn) return;
@@ -1060,14 +1045,37 @@ function atualizarBotaoBluetoothUI(conectado, nomeDispositivo = '') {
         : 'BT RP80-PLUS: Desconectada';
 }
 
+async function obterCaracteristicaEscrita(server) {
+    const services = await server.getPrimaryServices();
+    for (const service of services) {
+        const chars = await service.getCharacteristics();
+        for (const ch of chars) {
+            if (ch.properties.write || ch.properties.writeWithoutResponse) {
+                return ch;
+            }
+        }
+    }
+    return null;
+}
+
 window.conectarImpressoraBluetooth = async function () {
     if (!navigator.bluetooth) {
         return alert(
-            'Seu navegador não suporta Web Bluetooth direto. Use Chrome/Edge no Android ou Windows, ou use a impressão do cupom para enviar ao app da RP80-PLUS.'
+            'Seu navegador não suporta Web Bluetooth direto. Use Chrome ou Edge em HTTPS (Android/Windows) ou use a janela de impressão do cupom.'
         );
     }
 
     try {
+        if (btDeviceRP80 && !btDeviceRP80.gatt.connected) {
+            const server = await btDeviceRP80.gatt.connect();
+            const ch = await obterCaracteristicaEscrita(server);
+            if (ch) {
+                btCharacteristicRP80 = ch;
+                atualizarBotaoBluetoothUI(true, btDeviceRP80.name || 'RP80-PLUS');
+                return;
+            }
+        }
+
         const device = await navigator.bluetooth.requestDevice({
             acceptAllDevices: true,
             optionalServices: [
@@ -1078,19 +1086,7 @@ window.conectarImpressoraBluetooth = async function () {
         });
 
         const server = await device.gatt.connect();
-        const services = await server.getPrimaryServices();
-
-        let characteristicEncontrada = null;
-        for (const service of services) {
-            const chars = await service.getCharacteristics();
-            for (const ch of chars) {
-                if (ch.properties.write || ch.properties.writeWithoutResponse) {
-                    characteristicEncontrada = ch;
-                    break;
-                }
-            }
-            if (characteristicEncontrada) break;
-        }
+        const characteristicEncontrada = await obterCaracteristicaEscrita(server);
 
         if (!characteristicEncontrada) {
             return alert('Dispositivo conectado via Bluetooth, mas nenhuma característica de escrita ESC/POS foi exposta.');
@@ -1098,13 +1094,14 @@ window.conectarImpressoraBluetooth = async function () {
 
         btDeviceRP80 = device;
         btCharacteristicRP80 = characteristicEncontrada;
+
         device.addEventListener('gattserverdisconnected', () => {
             btCharacteristicRP80 = null;
             atualizarBotaoBluetoothUI(false);
         });
 
         atualizarBotaoBluetoothUI(true, device.name || 'RP80-PLUS');
-        alert(`Impressora Bluetooth "${device.name || 'RP80-PLUS'}" conectada com sucesso!`);
+        alert(`Impressora Bluetooth "${device.name || 'RP80-PLUS'}" conectada!`);
     } catch (err) {
         console.error('Erro Bluetooth RP80-PLUS:', err);
         if (err.name !== 'NotFoundError') {
@@ -1112,6 +1109,34 @@ window.conectarImpressoraBluetooth = async function () {
         }
     }
 };
+
+async function enviarTextoParaBluetoothRP80(textoCupom, idComanda) {
+    if (!btCharacteristicRP80 || !btDeviceRP80?.gatt?.connected) {
+        throw new Error('Impressora Bluetooth não conectada');
+    }
+
+    const encoder = new TextEncoder();
+    const initCmd = new Uint8Array([0x1b, 0x40]);
+    const feedCutCmd = new Uint8Array([0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x41, 0x03]);
+    const corpoBytes = encoder.encode(textoCupom);
+
+    const payload = new Uint8Array(initCmd.length + corpoBytes.length + feedCutCmd.length);
+    payload.set(initCmd, 0);
+    payload.set(corpoBytes, initCmd.length);
+    payload.set(feedCutCmd, initCmd.length + corpoBytes.length);
+
+    const tamanhoBloco = 180;
+    for (let i = 0; i < payload.length; i += tamanhoBloco) {
+        const fatia = payload.slice(i, i + tamanhoBloco);
+        if (btCharacteristicRP80.properties.writeWithoutResponse) {
+            await btCharacteristicRP80.writeValueWithoutResponse(fatia);
+        } else {
+            await btCharacteristicRP80.writeValue(fatia);
+        }
+    }
+
+    alert(`Comanda #${idComanda} enviada para a RP80-PLUS!`);
+}
 
 function enviarCupomViaJanelaImpressao(textoCupom) {
     const janela = window.open('', '_blank', 'width=420,height=640');
@@ -1166,31 +1191,9 @@ window.imprimirComandaRP80 = async function (id) {
 
     const textoCupom = montarTextoCupomRP80(cmd);
 
-    if (btCharacteristicRP80) {
+    if (btCharacteristicRP80 && btDeviceRP80?.gatt?.connected) {
         try {
-            // Comando ESC/POS básico: inicializar impressora + texto + avanço + corte parcial
-            const encoder = new TextEncoder();
-            const initCmd = new Uint8Array([0x1b, 0x40]);
-            const feedCutCmd = new Uint8Array([0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x41, 0x03]);
-            const corpoBytes = encoder.encode(textoCupom);
-
-            const payload = new Uint8Array(initCmd.length + corpoBytes.length + feedCutCmd.length);
-            payload.set(initCmd, 0);
-            payload.set(corpoBytes, initCmd.length);
-            payload.set(feedCutCmd, initCmd.length + corpoBytes.length);
-
-            // Envia em blocos de até 180 bytes para estabilidade BLE
-            const tamanhoBloco = 180;
-            for (let i = 0; i < payload.length; i += tamanhoBloco) {
-                const fatia = payload.slice(i, i + tamanhoBloco);
-                if (btCharacteristicRP80.properties.writeWithoutResponse) {
-                    await btCharacteristicRP80.writeValueWithoutResponse(fatia);
-                } else {
-                    await btCharacteristicRP80.writeValue(fatia);
-                }
-            }
-
-            alert(`Comanda #${cmd.id} enviada para a impressora RP80-PLUS!`);
+            await enviarTextoParaBluetoothRP80(textoCupom, cmd.id);
             return;
         } catch (err) {
             console.error('Falha ao enviar para RP80-PLUS via Bluetooth:', err);
