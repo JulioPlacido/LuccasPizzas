@@ -324,27 +324,70 @@ function configurarFormularioAdmin() {
 
         const id = document.getElementById('prod-id').value;
         const categoria = document.getElementById('prod-categoria').value;
-        const nome = document.getElementById('prod-nome').value;
-        const descricao = document.getElementById('prod-descricao').value;
+        const nome = document.getElementById('prod-nome').value.trim();
+        const descricao = document.getElementById('prod-descricao').value.trim();
         const precoM = parseFloat(document.getElementById('prod-preco-m').value) || null;
         const precoG = parseFloat(document.getElementById('prod-preco-g').value) || null;
         const precoUnico = parseFloat(document.getElementById('prod-preco').value) || precoG || precoM || 0;
         const max_sabores = parseInt(document.getElementById('prod-max-sabores').value);
         const arquivoFoto = document.getElementById('prod-foto').files[0];
-        let imagem_url = document.getElementById('prod-imagem-atual').value;
+        let imagem_url = document.getElementById('prod-imagem-atual').value || null;
+
+        if (!nome) {
+            return alert('Informe o nome do produto.');
+        }
 
         if (!precoM && !precoG && !precoUnico) {
             return alert('Informe pelo menos um preço (M, G ou Único).');
         }
 
         if (arquivoFoto) {
-            const nomeArquivo = `${Date.now()}_${arquivoFoto.name.replace(/\s+/g, '_')}`;
-            const { error: uploadError } = await db.storage.from('cardapio').upload(nomeArquivo, arquivoFoto);
-            if (uploadError) return alert('Erro no upload da foto: ' + uploadError.message);
+            const nomeArquivo = `${Date.now()}_${arquivoFoto.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+            const { error: uploadError } = await db.storage
+                .from('cardapio')
+                .upload(nomeArquivo, arquivoFoto);
 
-            const { data: publicUrlData } = db.storage.from('cardapio').getPublicUrl(nomeArquivo);
+            if (uploadError) {
+                return alert('Erro no upload da foto: ' + uploadError.message);
+            }
+
+            const { data: publicUrlData } = db.storage
+                .from('cardapio')
+                .getPublicUrl(nomeArquivo);
             imagem_url = publicUrlData.publicUrl;
         }
+
+        const dadosProduto = {
+            categoria,
+            nome,
+            descricao,
+            preco: precoUnico,
+            preco_m: precoM,
+            preco_g: precoG,
+            max_sabores,
+            permite_sabores: max_sabores > 1,
+            imagem_url,
+            disponivel: true
+        };
+
+        let resultado;
+        if (id) {
+            resultado = await db.from('produtos').update(dadosProduto).eq('id', id).select();
+        } else {
+            resultado = await db.from('produtos').insert([dadosProduto]).select();
+        }
+
+        if (resultado.error) {
+            console.error('Erro ao salvar produto:', resultado.error);
+            return alert('Erro ao salvar no banco: ' + resultado.error.message);
+        }
+
+        limparFormulario();
+        await carregarProdutos();
+        renderizarListaAdmin();
+        alert('Produto salvo com sucesso!');
+    });
+}
 
         const dadosProduto = {
             categoria,
