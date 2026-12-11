@@ -550,14 +550,17 @@ body {
 }
 
 .cupom-preview {
-    background-color: #111114;
+    background-color: #0b0b0d;
     border: 1px solid var(--borda);
     border-radius: 8px;
-    padding: 12px;
+    padding: 14px;
     font-family: 'Courier New', monospace;
-    font-size: 0.82rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.45;
     white-space: pre-wrap;
-    max-height: 320px;
+    max-height: 340px;
     overflow-y: auto;
 }
 

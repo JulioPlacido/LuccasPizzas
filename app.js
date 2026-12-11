@@ -1036,6 +1036,34 @@ function montarTextoCupomRP80(cmd) {
     return linhas.join('\n');
 }
 
+window.visualizarComanda = function (id) {
+    const cmd = todasComandas.find((c) => Number(c.id) === Number(id));
+    if (!cmd) return;
+
+    const modal = document.getElementById('modal-comanda');
+    const titulo = document.getElementById('modal-comanda-titulo');
+    const preview = document.getElementById('cupom-preview');
+    const btnImprimir = document.getElementById('btn-imprimir-modal-comanda');
+
+    if (titulo) titulo.textContent = `Comanda #${cmd.id} — ${cmd.cliente_nome || ''}`;
+    if (preview) preview.textContent = montarTextoCupomRP80(cmd);
+    if (btnImprimir) {
+        btnImprimir.onclick = () => imprimirComandaRP80(cmd.id);
+    }
+
+    if (modal) {
+        modal.classList.add('ativo');
+        modal.style.display = 'flex';
+    }
+};
+
+window.fecharModalComanda = function () {
+    const modal = document.getElementById('modal-comanda');
+    if (!modal) return;
+    modal.classList.remove('ativo');
+    modal.style.display = 'none';
+};
+
 function atualizarBotaoBluetoothUI(conectado, nomeDispositivo = '') {
     const btn = document.getElementById('btn-bluetooth-rp80');
     if (!btn) return;
@@ -1115,9 +1143,10 @@ async function enviarTextoParaBluetoothRP80(textoCupom, idComanda) {
         throw new Error('Impressora Bluetooth não conectada');
     }
 
+    // ESC/POS: inicializa (1B 40) + fonte enfatizada/negrito ligada (1B 45 01) + texto + corte
     const encoder = new TextEncoder();
-    const initCmd = new Uint8Array([0x1b, 0x40]);
-    const feedCutCmd = new Uint8Array([0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x41, 0x03]);
+    const initCmd = new Uint8Array([0x1b, 0x40, 0x1b, 0x45, 0x01]);
+    const feedCutCmd = new Uint8Array([0x1b, 0x45, 0x00, 0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x41, 0x03]);
     const corpoBytes = encoder.encode(textoCupom);
 
     const payload = new Uint8Array(initCmd.length + corpoBytes.length + feedCutCmd.length);
@@ -1139,7 +1168,7 @@ async function enviarTextoParaBluetoothRP80(textoCupom, idComanda) {
 }
 
 function enviarCupomViaJanelaImpressao(textoCupom) {
-    const janela = window.open('', '_blank', 'width=420,height=640');
+    const janela = window.open('', '_blank', 'width=440,height=680');
     if (!janela) {
         return alert('Permita pop-ups no navegador para abrir o cupom de impressão.');
     }
@@ -1156,19 +1185,24 @@ function enviarCupomViaJanelaImpressao(textoCupom) {
             <meta charset="UTF-8">
             <title>Cupom RP80-PLUS - Luccas Pizzas</title>
             <style>
-                @page { size: 80mm auto; margin: 4mm; }
+                @page { size: 80mm auto; margin: 3mm; }
                 body {
                     font-family: 'Courier New', monospace;
-                    font-size: 12px;
-                    line-height: 1.35;
+                    font-size: 16px;
+                    font-weight: 900;
+                    line-height: 1.4;
                     margin: 0;
                     padding: 4px;
-                    color: #000;
+                    color: #000000;
+                    -webkit-font-smoothing: none;
                 }
                 pre {
                     white-space: pre-wrap;
                     word-break: break-word;
                     margin: 0;
+                    font-size: 16px;
+                    font-weight: 900;
+                    color: #000000;
                 }
             </style>
         </head>
