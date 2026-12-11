@@ -22,6 +22,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (document.getElementById('grid-produtos')) {
         configurarAbas();
         renderizarCatalogo();
+        renderizarCarrinho();
     }
 
     if (document.getElementById('form-produto')) {
@@ -74,18 +75,47 @@ function formatarMoeda(valor) {
     });
 }
 
+function normalizarTexto(txt) {
+    return String(txt || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toUpperCase();
+}
+
+function categoriaCombate(catProduto, catAba) {
+    const p = normalizarTexto(catProduto);
+    const a = normalizarTexto(catAba);
+
+    if (!a || a === 'TODOS' || a === 'TODAS') return true;
+    if (p === a) return true;
+    if (a.includes('DOCE') && p.includes('DOCE')) return true;
+    if (a.includes('SALGADA') && p.includes('SALGADA')) return true;
+    if (a.includes('YAKISOBA') && p.includes('YAKISOBA')) return true;
+    if (a.includes('BEBIDA') && p.includes('BEBIDA')) return true;
+
+    return p.includes(a) || a.includes(p);
+}
+
 // ==========================================
 // 4. VITRINE / CATÁLOGO (INDEX.HTML)
 // ==========================================
 function configurarAbas() {
-    const botoesAbas = document.querySelectorAll('.aba-categoria');
+    const botoesAbas = document.querySelectorAll(
+        '.aba-categoria, .tab-categoria, .btn-categoria, [data-categoria], nav button, .categorias button'
+    );
     if (!botoesAbas.length) return;
 
     botoesAbas.forEach((btn) => {
-        btn.addEventListener('click', () => {
-            botoesAbas.forEach((b) => b.classList.remove('ativa'));
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            botoesAbas.forEach((b) => {
+                b.classList.remove('ativa', 'active', 'selecionada');
+            });
             btn.classList.add('ativa');
-            categoriaAtual = btn.dataset.categoria || btn.textContent.trim().toUpperCase();
+
+            const valorAba = btn.dataset.categoria || btn.dataset.cat || btn.textContent.trim();
+            categoriaAtual = valorAba;
             renderizarCatalogo();
         });
     });
@@ -97,9 +127,7 @@ function renderizarCatalogo() {
 
     const filtrados = todosProdutos.filter((p) => {
         const disponivel = p.disponivel !== false;
-        const catProd = (p.categoria || '').trim().toUpperCase();
-        const catAlvo = (categoriaAtual || '').trim().toUpperCase();
-        return disponivel && catProd === catAlvo;
+        return disponivel && categoriaCombate(p.categoria, categoriaAtual);
     });
 
     if (!filtrados.length) {
@@ -146,32 +174,37 @@ function renderizarCatalogo() {
 }
 
 // ==========================================
-// 5. MODAL DE SABORES / TAMANHO
+// 5. MODAL DE SABORES / TAMANHO (OU DIRETO NA COMANDA)
 // ==========================================
 window.abrirModalProduto = function (produtoId) {
     const prod = todosProdutos.find((p) => Number(p.id) === Number(produtoId));
     if (!prod) return;
 
-    produtoSelecionadoModal = prod;
-    tamanhoSelecionadoModal = Number(prod.preco_g || 0) > 0 ? 'G' : 'M';
-
+    const maxSabores = Number(prod.max_sabores || 1);
+    const temM = Number(prod.preco_m || 0) > 0;
+    const temG = Number(prod.preco_g || 0) > 0;
     const modal = document.getElementById('modal-produto');
-    if (!modal) {
-        adicionarDiretoAoCarrinho(prod, [prod], tamanhoSelecionadoModal);
+
+    // Envia direto para a Comanda Atual quando é item simples (1 sabor, sem M/G separados) ou sem modal
+    if (!modal || (maxSabores <= 1 && !temM && !temG)) {
+        const tam = temG ? 'G' : 'M';
+        adicionarDiretoAoCarrinho(prod, [prod], tam);
         return;
     }
+
+    produtoSelecionadoModal = prod;
+    tamanhoSelecionadoModal = temG ? 'G' : 'M';
 
     const titulo = document.getElementById('modal-titulo');
     const desc = document.getElementById('modal-descricao');
     const listaSabores = document.getElementById('lista-sabores');
-    const maxSabores = Number(prod.max_sabores || 1);
 
     if (titulo) titulo.textContent = prod.nome;
     if (desc) desc.textContent = prod.descricao || '';
 
     if (listaSabores) {
         const opcoesMesmaCategoria = todosProdutos.filter(
-            (p) => p.disponivel !== false && p.categoria === prod.categoria
+            (p) => p.disponivel !== false && categoriaCombate(p.categoria, prod.categoria)
         );
 
         listaSabores.innerHTML = opcoesMesmaCategoria
@@ -188,14 +221,14 @@ window.abrirModalProduto = function (produtoId) {
     }
 
     atualizarResumoModal();
-    modal.classList.add('ativo');
+    modal.classList.add('ativo', 'aberto', 'show');
     modal.style.display = 'flex';
 };
 
 window.fecharModalProduto = function () {
     const modal = document.getElementById('modal-produto');
     if (!modal) return;
-    modal.classList.remove('ativo');
+    modal.classList.remove('ativo', 'aberto', 'show');
     modal.style.display = 'none';
     produtoSelecionadoModal = null;
 };
@@ -240,7 +273,7 @@ window.confirmarModalProduto = function () {
 };
 
 // ==========================================
-// 6. CARRINHO E COMANDA
+// 6. CARRINHO / COMANDA ATUAL
 // ==========================================
 function adicionarDiretoAoCarrinho(produtoBase, sabores, tamanho) {
     const precoUnitario = calcularPrecoSabores(sabores, tamanho);
@@ -250,32 +283,55 @@ function adicionarDiretoAoCarrinho(produtoBase, sabores, tamanho) {
             ? `${nomesSabores} (${tamanho})`
             : `${produtoBase.nome} (${tamanho})`;
 
-    carrinho.push({
-        produto_id: produtoBase.id,
-        nome: descricaoItem,
-        tamanho,
-        sabores: nomesSabores,
-        quantidade: 1,
-        preco_unitario: precoUnitario,
-        subtotal: precoUnitario
-    });
+    const existente = carrinho.find(
+        (item) => item.nome === descricaoItem && Number(item.preco_unitario) === Number(precoUnitario)
+    );
+
+    if (existente) {
+        existente.quantidade += 1;
+        existente.subtotal = existente.quantidade * existente.preco_unitario;
+    } else {
+        carrinho.push({
+            produto_id: produtoBase.id,
+            nome: descricaoItem,
+            tamanho,
+            sabores: nomesSabores,
+            quantidade: 1,
+            preco_unitario: precoUnitario,
+            subtotal: precoUnitario
+        });
+    }
 
     renderizarCarrinho();
+
+    const comandaEl = document.getElementById('comanda-atual') || document.getElementById('itens-carrinho');
+    if (comandaEl && window.innerWidth < 900) {
+        comandaEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
 }
 
 window.alterarModalidade = function (tipo) {
     modalidadePedido = tipo;
+
+    const btnRetirada = document.getElementById('btn-retirada');
+    const btnEntrega = document.getElementById('btn-entrega');
+    if (btnRetirada) btnRetirada.classList.toggle('ativo', tipo === 'Retirada');
+    if (btnEntrega) btnEntrega.classList.toggle('ativo', tipo === 'Entrega');
+
     const campoEndereco = document.getElementById('campo-endereco') || document.getElementById('cliente-endereco');
-    if (campoEndereco && campoEndereco.parentElement && campoEndereco.id === 'cliente-endereco') {
-        campoEndereco.style.display = tipo === 'Entrega' ? 'block' : 'none';
-    } else if (campoEndereco) {
+    if (campoEndereco) {
         campoEndereco.style.display = tipo === 'Entrega' ? 'block' : 'none';
     }
 };
 
 function renderizarCarrinho() {
-    const container = document.getElementById('itens-carrinho');
-    const totalEl = document.getElementById('total-carrinho');
+    const container =
+        document.getElementById('itens-carrinho') ||
+        document.getElementById('lista-comanda') ||
+        document.getElementById('comanda-itens');
+    const totalEl =
+        document.getElementById('total-carrinho') ||
+        document.getElementById('total-comanda');
 
     const total = carrinho.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
     if (totalEl) totalEl.textContent = formatarMoeda(total);
@@ -293,7 +349,7 @@ function renderizarCarrinho() {
             <div class="item-carrinho">
                 <div>
                     <strong>${item.nome}</strong>
-                    <span>${item.quantidade}x ${formatarMoeda(item.preco_unitario)}</span>
+                    <span>${item.quantidade}x ${formatarMoeda(item.preco_unitario)} = ${formatarMoeda(item.subtotal)}</span>
                 </div>
                 <button type="button" onclick="removerItemCarrinho(${idx})">Remover</button>
             </div>
@@ -309,7 +365,7 @@ window.removerItemCarrinho = function (index) {
 
 window.enviarComanda = async function () {
     if (!carrinho.length) {
-        return alert('Adicione pelo menos um item ao carrinho antes de enviar o pedido.');
+        return alert('Adicione pelo menos um item à comanda antes de enviar.');
     }
 
     const clienteNome = (document.getElementById('cliente-nome')?.value || '').trim();
@@ -350,6 +406,7 @@ window.enviarComanda = async function () {
     alert('Comanda lançada com sucesso!');
     carrinho = [];
     if (document.getElementById('cliente-nome')) document.getElementById('cliente-nome').value = '';
+    if (document.getElementById('cliente-telefone')) document.getElementById('cliente-telefone').value = '';
     if (document.getElementById('cliente-endereco')) document.getElementById('cliente-endereco').value = '';
     if (document.getElementById('observacoes-pedido')) document.getElementById('observacoes-pedido').value = '';
     renderizarCarrinho();
