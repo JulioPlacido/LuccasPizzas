@@ -74,7 +74,7 @@ function calcularMetadeTruncada(valor) {
     return Math.trunc(num * 50) / 100;
 }
 
-// Soma a metade truncada de cada sabor selecionado de acordo com o tamanho
+// Soma a metade truncada de cada sabor selecionado de acordo com o tamanho (padrão G para 2 sabores)
 function calcularPrecoDoisSabores(saboresSelecionados, tamanho = 'G') {
     if (!saboresSelecionados || saboresSelecionados.length === 0) return 0;
 
@@ -205,6 +205,12 @@ function renderizarCatalogo() {
                 ? `<img src="${prod.imagem_url}" alt="${prod.nome}" class="produto-img" loading="lazy">`
                 : `<div class="produto-img sem-foto">Sem foto</div>`;
 
+            // 2 SABORES disponível apenas quando há opção de tamanho G (preco_g > 0)
+            const temTamanhoG = precoG > 0;
+            const botaoDoisSaboresHtml = temTamanhoG
+                ? `<button type="button" class="btn-dois-sabores" onclick="abrirModalDoisSabores(${prod.id})">2 SABORES</button>`
+                : '';
+
             return `
                 <div class="card-produto">
                     ${fotoHtml}
@@ -217,9 +223,7 @@ function renderizarCatalogo() {
                                 <button type="button" class="btn-escolher" onclick="abrirModalEscolhaSimples(${prod.id})">
                                     ESCOLHER
                                 </button>
-                                <button type="button" class="btn-dois-sabores" onclick="abrirModalDoisSabores(${prod.id})">
-                                    2 SABORES
-                                </button>
+                                ${botaoDoisSaboresHtml}
                             </div>
                         </div>
                     </div>
@@ -230,7 +234,7 @@ function renderizarCatalogo() {
 }
 
 // ==========================================
-// 5. MODAIS: ESCOLHER (TAMANHO) E 2 SABORES
+// 5. MODAIS: ESCOLHER (TAMANHO) E 2 SABORES (APENAS G)
 // ==========================================
 function definirTamanhoPadrao(prod) {
     if (Number(prod.preco_g || 0) > 0) return 'G';
@@ -246,24 +250,31 @@ function renderizarSeletorTamanhos(prod) {
     const precoG = Number(prod.preco_g || 0);
     const precoBase = Number(prod.preco || 0);
 
+    // No modo 2 SABORES, exibe apenas a opção G
+    if (modoModalAtual === 'DOIS_SABORES') {
+        tamanhoSelecionadoModal = 'G';
+        const valorG = precoG > 0 ? precoG : precoBase;
+        containerTam.innerHTML = `
+            <button
+                type="button"
+                class="btn-tamanho ativo"
+                onclick="selecionarTamanhoModal('G')"
+            >
+                Tamanho G — 1/2: ${formatarMoeda(calcularMetadeTruncada(valorG))}
+            </button>
+        `;
+        return;
+    }
+
     const opcoes = [];
     if (precoM > 0) {
-        const rotuloTam = modoModalAtual === 'DOIS_SABORES'
-            ? `Tamanho M — 1/2: ${formatarMoeda(calcularMetadeTruncada(precoM))}`
-            : `Tamanho M — ${formatarMoeda(precoM)}`;
-        opcoes.push({ tam: 'M', rotulo: rotuloTam });
+        opcoes.push({ tam: 'M', rotulo: `Tamanho M — ${formatarMoeda(precoM)}` });
     }
     if (precoG > 0) {
-        const rotuloTam = modoModalAtual === 'DOIS_SABORES'
-            ? `Tamanho G — 1/2: ${formatarMoeda(calcularMetadeTruncada(precoG))}`
-            : `Tamanho G — ${formatarMoeda(precoG)}`;
-        opcoes.push({ tam: 'G', rotulo: rotuloTam });
+        opcoes.push({ tam: 'G', rotulo: `Tamanho G — ${formatarMoeda(precoG)}` });
     }
     if (!opcoes.length) {
-        const rotuloTam = modoModalAtual === 'DOIS_SABORES'
-            ? `Padrão — 1/2: ${formatarMoeda(calcularMetadeTruncada(precoBase))}`
-            : `Padrão — ${formatarMoeda(precoBase)}`;
-        opcoes.push({ tam: 'G', rotulo: rotuloTam });
+        opcoes.push({ tam: 'G', rotulo: `Padrão — ${formatarMoeda(precoBase)}` });
     }
 
     containerTam.innerHTML = opcoes
@@ -322,9 +333,13 @@ window.abrirModalDoisSabores = function (produtoId) {
     const prod = todosProdutos.find((p) => Number(p.id) === Number(produtoId));
     if (!prod) return;
 
+    if (Number(prod.preco_g || 0) <= 0) {
+        return alert('A opção de 2 sabores está disponível apenas para o tamanho G.');
+    }
+
     produtoSelecionadoModal = prod;
     modoModalAtual = 'DOIS_SABORES';
-    tamanhoSelecionadoModal = definirTamanhoPadrao(prod);
+    tamanhoSelecionadoModal = 'G';
 
     const modal = document.getElementById('modal-produto');
     const titulo = document.getElementById('modal-titulo');
@@ -333,21 +348,25 @@ window.abrirModalDoisSabores = function (produtoId) {
     const instrucao = document.getElementById('instrucao-sabores');
     const listaSabores = document.getElementById('lista-sabores');
 
-    if (titulo) titulo.textContent = `2 Sabores — A partir de ${prod.nome}`;
-    if (desc) desc.textContent = 'Selecione até 2 sabores. O valor final soma a metade de cada sabor escolhido no tamanho selecionado.';
+    if (titulo) titulo.textContent = `2 Sabores (Tamanho G) — A partir de ${prod.nome}`;
+    if (desc) desc.textContent = 'Disponível apenas no tamanho G. Selecione até 2 sabores: soma a metade de cada sabor escolhido.';
     if (blocoSabores) blocoSabores.style.display = 'block';
-    if (instrucao) instrucao.textContent = 'Marque até 2 sabores (soma a metade de cada sabor no tamanho escolhido):';
+    if (instrucao) instrucao.textContent = 'Marque até 2 sabores (cada metade vale 50% do sabor no tamanho G):';
 
     renderizarSeletorTamanhos(prod);
 
     if (listaSabores) {
         const opcoesMesmaCategoria = todosProdutos.filter(
-            (p) => p.disponivel !== false && categoriaCombate(p.categoria, prod.categoria)
+            (p) =>
+                p.disponivel !== false &&
+                categoriaCombate(p.categoria, prod.categoria) &&
+                Number(p.preco_g || 0) > 0
         );
 
         listaSabores.innerHTML = opcoesMesmaCategoria
             .map((item) => {
                 const checked = Number(item.id) === Number(prod.id) ? 'checked' : '';
+                const metadeItem = formatarMoeda(calcularMetadeTruncada(item.preco_g));
                 return `
                     <label class="sabor-item">
                         <input
@@ -357,7 +376,7 @@ window.abrirModalDoisSabores = function (produtoId) {
                             ${checked}
                             onchange="validarLimiteDoisSabores(); atualizarResumoModal()"
                         >
-                        <span>${item.nome}</span>
+                        <span>${item.nome} (1/2 G: ${metadeItem})</span>
                     </label>
                 `;
             })
@@ -381,7 +400,12 @@ window.fecharModalProduto = function () {
 };
 
 window.selecionarTamanhoModal = function (tam) {
-    tamanhoSelecionadoModal = tam;
+    if (modoModalAtual === 'DOIS_SABORES' && tam !== 'G') {
+        tamanhoSelecionadoModal = 'G';
+    } else {
+        tamanhoSelecionadoModal = tam;
+    }
+
     if (produtoSelecionadoModal) {
         renderizarSeletorTamanhos(produtoSelecionadoModal);
     }
@@ -413,9 +437,14 @@ window.atualizarResumoModal = function () {
         .filter(Boolean);
 
     const listaFinal = saboresEscolhidos.length ? saboresEscolhidos : [produtoSelecionadoModal];
-    const totalMetades = calcularPrecoDoisSabores(listaFinal, tamanhoSelecionadoModal);
+    const totalMetades = calcularPrecoDoisSabores(listaFinal, 'G');
     elTotal.textContent = formatarMoeda(totalMetades);
 };
+
+function formatarNomeDoisSabores(saboresEscolhidos, tamanho = 'G') {
+    const partes = saboresEscolhidos.map((s) => `${s.nome}: 1/2`);
+    return `${partes.join(' + ')} - (${tamanho})`;
+}
 
 window.confirmarModalProduto = function () {
     if (!produtoSelecionadoModal) return;
@@ -444,14 +473,14 @@ window.confirmarModalProduto = function () {
         return alert('Selecione pelo menos 1 sabor.');
     }
 
-    const precoSomado = calcularPrecoDoisSabores(saboresEscolhidos, tamanhoSelecionadoModal);
+    const precoSomado = calcularPrecoDoisSabores(saboresEscolhidos, 'G');
     const nomesSabores = saboresEscolhidos.map((s) => s.nome).join(' / ');
-    const rotuloMetade = saboresEscolhidos.length === 2 ? '1/2 + 1/2' : '1/2';
+    const nomeFormatado = formatarNomeDoisSabores(saboresEscolhidos, 'G');
 
     adicionarItemNaComanda({
         produto_id: produtoSelecionadoModal.id,
-        nome: `${nomesSabores} (${rotuloMetade} - ${tamanhoSelecionadoModal})`,
-        tamanho: tamanhoSelecionadoModal,
+        nome: nomeFormatado,
+        tamanho: 'G',
         sabores: nomesSabores,
         quantidade: 1,
         preco_unitario: precoSomado,
@@ -1143,7 +1172,6 @@ async function enviarTextoParaBluetoothRP80(textoCupom, idComanda) {
         throw new Error('Impressora Bluetooth não conectada');
     }
 
-    // ESC/POS: inicializa (1B 40) + fonte enfatizada/negrito ligada (1B 45 01) + texto + corte
     const encoder = new TextEncoder();
     const initCmd = new Uint8Array([0x1b, 0x40, 0x1b, 0x45, 0x01]);
     const feedCutCmd = new Uint8Array([0x1b, 0x45, 0x00, 0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x41, 0x03]);
