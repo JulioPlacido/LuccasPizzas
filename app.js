@@ -23,6 +23,7 @@ let btCharacteristicRP80 = null;
 // 2. INICIALIZAÇÃO AUTOMÁTICA
 // ==========================================
 document.addEventListener('DOMContentLoaded', async () => {
+    atualizarBotaoBluetoothUI(false);
     await carregarProdutos();
 
     if (document.getElementById('grid-produtos')) {
@@ -39,13 +40,28 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // ==========================================
-// 3. DADOS E CÁLCULOS DO CARDÁPIO
+// 3. DADOS, ORDENAÇÃO E CÁLCULOS DO CARDÁPIO
 // ==========================================
+function obterOrdemProduto(prod) {
+    const val = Number(prod?.ordem);
+    if (Number.isFinite(val) && val > 0) return val;
+    if (val === 0) return 0;
+    return 999;
+}
+
+function ordenarProdutosParaGrade(lista) {
+    return [...lista].sort((a, b) => {
+        const ordemA = obterOrdemProduto(a);
+        const ordemB = obterOrdemProduto(b);
+        if (ordemA !== ordemB) return ordemA - ordemB;
+        return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+    });
+}
+
 async function carregarProdutos() {
     const { data, error } = await db
         .from('produtos')
-        .select('*')
-        .order('nome', { ascending: true });
+        .select('*');
 
     if (error) {
         console.error('Erro ao carregar produtos:', error);
@@ -53,7 +69,7 @@ async function carregarProdutos() {
         return;
     }
 
-    todosProdutos = data || [];
+    todosProdutos = ordenarProdutosParaGrade(data || []);
 }
 
 function obterPrecoPorTamanho(prod, tamanho = 'G') {
@@ -176,10 +192,12 @@ function renderizarCatalogo() {
     const grid = document.getElementById('grid-produtos');
     if (!grid) return;
 
-    const filtrados = todosProdutos.filter((p) => {
-        const disponivel = p.disponivel !== false;
-        return disponivel && categoriaCombate(p.categoria, categoriaAtual);
-    });
+    const filtrados = ordenarProdutosParaGrade(
+        todosProdutos.filter((p) => {
+            const disponivel = p.disponivel !== false;
+            return disponivel && categoriaCombate(p.categoria, categoriaAtual);
+        })
+    );
 
     if (!filtrados.length) {
         grid.innerHTML = `<p class="vazio-aviso">Nenhum produto cadastrado em "${categoriaAtual}".</p>`;
@@ -356,11 +374,13 @@ window.abrirModalDoisSabores = function (produtoId) {
     renderizarSeletorTamanhos(prod);
 
     if (listaSabores) {
-        const opcoesMesmaCategoria = todosProdutos.filter(
-            (p) =>
-                p.disponivel !== false &&
-                categoriaCombate(p.categoria, prod.categoria) &&
-                Number(p.preco_g || 0) > 0
+        const opcoesMesmaCategoria = ordenarProdutosParaGrade(
+            todosProdutos.filter(
+                (p) =>
+                    p.disponivel !== false &&
+                    categoriaCombate(p.categoria, prod.categoria) &&
+                    Number(p.preco_g || 0) > 0
+            )
         );
 
         listaSabores.innerHTML = opcoesMesmaCategoria
@@ -667,6 +687,8 @@ function configurarFormularioAdmin() {
         const categoria = (document.getElementById('prod-categoria')?.value || '').trim();
         const nome = (document.getElementById('prod-nome')?.value || '').trim();
         const descricao = (document.getElementById('prod-descricao')?.value || '').trim();
+        const ordemDigitada = parseInt(document.getElementById('prod-ordem')?.value, 10);
+        const ordem = Number.isFinite(ordemDigitada) ? ordemDigitada : 999;
         const precoM = parseFloat(document.getElementById('prod-preco-m')?.value) || null;
         const precoG = parseFloat(document.getElementById('prod-preco-g')?.value) || null;
         const precoDigitado = parseFloat(document.getElementById('prod-preco')?.value) || null;
@@ -711,6 +733,7 @@ function configurarFormularioAdmin() {
             categoria,
             nome,
             descricao,
+            ordem,
             preco: precoUnico,
             preco_m: precoM,
             preco_g: precoG,
@@ -750,6 +773,7 @@ window.limparFormularioAdmin = function () {
     const form = document.getElementById('form-produto');
     if (form) form.reset();
     if (document.getElementById('prod-id')) document.getElementById('prod-id').value = '';
+    if (document.getElementById('prod-ordem')) document.getElementById('prod-ordem').value = '';
     if (document.getElementById('prod-imagem-atual')) document.getElementById('prod-imagem-atual').value = '';
 };
 
@@ -762,6 +786,10 @@ window.editarProdutoAdmin = function (id) {
     if (document.getElementById('prod-categoria')) document.getElementById('prod-categoria').value = prod.categoria || '';
     if (document.getElementById('prod-nome')) document.getElementById('prod-nome').value = prod.nome || '';
     if (document.getElementById('prod-descricao')) document.getElementById('prod-descricao').value = prod.descricao || '';
+    if (document.getElementById('prod-ordem')) {
+        const ord = obterOrdemProduto(prod);
+        document.getElementById('prod-ordem').value = ord === 999 ? '' : ord;
+    }
     if (document.getElementById('prod-preco-m')) document.getElementById('prod-preco-m').value = prod.preco_m ?? '';
     if (document.getElementById('prod-preco-g')) document.getElementById('prod-preco-g').value = prod.preco_g ?? '';
     if (document.getElementById('prod-preco')) document.getElementById('prod-preco').value = prod.preco ?? '';
@@ -792,11 +820,13 @@ function renderizarListaAdmin() {
     }
 
     lista.innerHTML = todosProdutos
-        .map(
-            (prod) => `
+        .map((prod) => {
+            const ord = obterOrdemProduto(prod);
+            const rotuloOrdem = ord === 999 ? 'Sem ordem (fim)' : `#${ord}`;
+            return `
             <div class="item-admin">
                 <div>
-                    <strong>${prod.nome}</strong>
+                    <strong>[${rotuloOrdem}] ${prod.nome}</strong>
                     <span>${prod.categoria} — G: ${formatarMoeda(prod.preco_g || prod.preco)}</span>
                 </div>
                 <div class="acoes-admin">
@@ -804,8 +834,8 @@ function renderizarListaAdmin() {
                     <button type="button" onclick="excluirProdutoAdmin(${prod.id})">Excluir</button>
                 </div>
             </div>
-        `
-        )
+        `;
+        })
         .join('');
 }
 
@@ -1093,13 +1123,13 @@ window.fecharModalComanda = function () {
     modal.style.display = 'none';
 };
 
-function atualizarBotaoBluetoothUI(conectado, nomeDispositivo = '') {
+function atualizarBotaoBluetoothUI(conectado) {
     const btn = document.getElementById('btn-bluetooth-rp80');
     if (!btn) return;
-    btn.classList.toggle('conectado', conectado);
-    btn.textContent = conectado
-        ? `BT RP80-PLUS: ${nomeDispositivo || 'Conectada'}`
-        : 'BT RP80-PLUS: Desconectada';
+    btn.classList.toggle('conectado', Boolean(conectado));
+    btn.textContent = 'ᛒ';
+    btn.setAttribute('aria-label', conectado ? 'Bluetooth conectado' : 'Bluetooth desconectado');
+    btn.setAttribute('title', conectado ? 'Bluetooth conectado' : 'Bluetooth desconectado');
 }
 
 async function obterCaracteristicaEscrita(server) {
@@ -1128,7 +1158,7 @@ window.conectarImpressoraBluetooth = async function () {
             const ch = await obterCaracteristicaEscrita(server);
             if (ch) {
                 btCharacteristicRP80 = ch;
-                atualizarBotaoBluetoothUI(true, btDeviceRP80.name || 'RP80-PLUS');
+                atualizarBotaoBluetoothUI(true);
                 return;
             }
         }
@@ -1157,7 +1187,7 @@ window.conectarImpressoraBluetooth = async function () {
             atualizarBotaoBluetoothUI(false);
         });
 
-        atualizarBotaoBluetoothUI(true, device.name || 'RP80-PLUS');
+        atualizarBotaoBluetoothUI(true);
         alert(`Impressora Bluetooth "${device.name || 'RP80-PLUS'}" conectada!`);
     } catch (err) {
         console.error('Erro Bluetooth RP80-PLUS:', err);
