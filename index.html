@@ -18,7 +18,8 @@
                 <p class="subtitulo">Cardápio Digital e Comanda Online</p>
             </div>
             <div class="acoes-topo-admin">
-                <button type="button" id="btn-bluetooth-rp80" class="btn-bluetooth" onclick="conectarImpressoraBluetooth()" aria-label="Bluetooth" title="Bluetooth">ᛒ</button>
+                <button type="button" id="btn-bluetooth-rp80" class="btn-bluetooth" onclick="conectarImpressoraBluetooth(1)" aria-label="Bluetooth Impressora 1 (RP80-PLUS)" title="Impressora 1 (RP80-PLUS)">ᛒ</button>
+                <button type="button" id="btn-bluetooth-rp80-2" class="btn-bluetooth" onclick="conectarImpressoraBluetooth(2)" aria-label="Bluetooth Impressora 2" title="Impressora 2 (Entrega)">ᛒ2</button>
                 <a href="admin.html" class="btn-admin-link">Painel Admin</a>
             </div>
         </div>
@@ -55,6 +56,7 @@
                 <div class="botoes-modalidade">
                     <button type="button" id="btn-retirada" class="btn-modalidade ativo" onclick="alterarModalidade('Retirada')">Retirada</button>
                     <button type="button" id="btn-entrega" class="btn-modalidade" onclick="alterarModalidade('Entrega')">Entrega</button>
+                    <button type="button" id="btn-mesa" class="btn-modalidade" onclick="alterarModalidade('Mesa')">Mesa</button>
                 </div>
             </div>
 
@@ -63,7 +65,7 @@
                 <input type="text" id="cliente-nome" placeholder="Ex: João Silva">
             </div>
 
-            <div class="campo-form">
+            <div id="campo-telefone" class="campo-form">
                 <label for="cliente-telefone">Telefone / WhatsApp</label>
                 <input type="tel" id="cliente-telefone" placeholder="(81) 99999-9999">
             </div>

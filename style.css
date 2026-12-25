@@ -68,15 +68,16 @@ body {
     background-color: transparent;
     color: var(--texto);
     border: 1px solid var(--borda);
-    width: 40px;
+    min-width: 40px;
     height: 40px;
+    padding: 0 10px;
     border-radius: 8px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-family: 'Poppins', sans-serif;
     font-weight: 700;
-    font-size: 1.15rem;
+    font-size: 1rem;
     line-height: 1;
     cursor: pointer;
     transition: color 0.2s ease, border-color 0.2s ease;
@@ -376,7 +377,7 @@ body {
 
 .botoes-modalidade {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 8px;
 }
 
@@ -595,14 +596,17 @@ body {
     margin-bottom: 0;
 }
 
-.grid-top10-admin {
+.grid-top30-admin {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
     gap: 8px;
+    max-height: 460px;
+    overflow-y: auto;
+    padding-right: 4px;
     margin-bottom: 12px;
 }
 
-.linha-top10 {
+.linha-top30 {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -613,7 +617,7 @@ body {
 }
 
 .badge-pos {
-    min-width: 34px;
+    min-width: 36px;
     text-align: center;
     font-size: 0.78rem;
     font-weight: 700;
@@ -623,7 +627,7 @@ body {
     padding: 4px 6px;
 }
 
-.select-top10 {
+.select-top30 {
     flex: 1;
     background-color: var(--superficie);
     color: var(--texto);

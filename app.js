@@ -5,6 +5,7 @@ const SUPABASE_URL = 'https://ofxbuxjljweectdmvznk.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZWN0ZG12em5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5Njk2NTYsImV4cCI6MjExMjU0NTY1Nn0.bXCw_jZ7l9DpPESvEXANQu-fmPSy_I-7WukyRQAw6qI';
 
 const LIMITE_TOP_POSICOES = 30;
+const STORAGE_BT_KEY = 'luccas_pizzas_bt_sessao_v1';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let todosProdutos = [];
@@ -16,19 +17,25 @@ let produtoSelecionadoModal = null;
 let modoModalAtual = 'UNICO';
 let tamanhoSelecionadoModal = 'G';
 
-// Estado da impressora Bluetooth RP80-PLUS
-let btDeviceRP80 = null;
-let btCharacteristicRP80 = null;
+// Estado de até 2 impressoras Bluetooth (1 = RP80-PLUS principal, 2 = secundária para Entrega)
+const impressorasBT = {
+    1: { device: null, characteristic: null, nome: 'RP80-PLUS' },
+    2: { device: null, characteristic: null, nome: 'RP80-PLUS #2' }
+};
 
 // ==========================================
 // 2. INICIALIZAÇÃO AUTOMÁTICA
 // ==========================================
 document.addEventListener('DOMContentLoaded', async () => {
-    atualizarBotaoBluetoothUI(false);
+    atualizarBotaoBluetoothUI(1, false);
+    atualizarBotaoBluetoothUI(2, false);
+    await tentarReconectarBluetoothEmSegundoPlano();
+
     await carregarProdutos();
 
     if (document.getElementById('grid-produtos')) {
         configurarAbas();
+        alterarModalidade('Retirada');
         renderizarCatalogo();
         renderizarCarrinho();
     }
@@ -79,14 +86,13 @@ function obterPrecoPorTamanho(prod, tamanho = 'G') {
     const g = Number(prod.preco_g || 0);
     const base = Number(prod.preco || 0);
 
-    if (tamanho === 'M' && m > 0) return m;
     if (tamanho === 'G' && g > 0) return g;
+    if (tamanho === 'M' && m > 0) return m;
     if (g > 0) return g;
     if (m > 0) return m;
     return base;
 }
 
-// Trunca cada metade em 2 casas decimais (ex: 14.99 -> 7.49 | 13.99 -> 6.99)
 function calcularMetadeTruncada(valor) {
     const num = Number(valor || 0);
     return Math.trunc(num * 50) / 100;
@@ -211,8 +217,8 @@ function renderizarCatalogo() {
             const precoUnico = Number(prod.preco || 0);
 
             let precoTexto = formatarMoeda(precoUnico);
-            if (precoM > 0 && precoG > 0) {
-                precoTexto = `M: ${formatarMoeda(precoM)} | G: ${formatarMoeda(precoG)}`;
+            if (precoG > 0 && precoM > 0) {
+                precoTexto = `G: ${formatarMoeda(precoG)} | M: ${formatarMoeda(precoM)}`;
             } else if (precoG > 0) {
                 precoTexto = `G: ${formatarMoeda(precoG)}`;
             } else if (precoM > 0) {
@@ -251,7 +257,7 @@ function renderizarCatalogo() {
 }
 
 // ==========================================
-// 5. MODAIS: ESCOLHER (TAMANHO) E 2 SABORES (APENAS G)
+// 5. MODAIS: ESCOLHER (G PRIMEIRO, DEPOIS M) E 2 SABORES
 // ==========================================
 function definirTamanhoPadrao(prod) {
     if (Number(prod.preco_g || 0) > 0) return 'G';
@@ -283,11 +289,11 @@ function renderizarSeletorTamanhos(prod) {
     }
 
     const opcoes = [];
-    if (precoM > 0) {
-        opcoes.push({ tam: 'M', rotulo: `Tamanho M — ${formatarMoeda(precoM)}` });
-    }
     if (precoG > 0) {
         opcoes.push({ tam: 'G', rotulo: `Tamanho G — ${formatarMoeda(precoG)}` });
+    }
+    if (precoM > 0) {
+        opcoes.push({ tam: 'M', rotulo: `Tamanho M — ${formatarMoeda(precoM)}` });
     }
     if (!opcoes.length) {
         opcoes.push({ tam: 'G', rotulo: `Padrão — ${formatarMoeda(precoBase)}` });
@@ -507,7 +513,7 @@ window.confirmarModalProduto = function () {
 };
 
 // ==========================================
-// 6. CARRINHO / COMANDA ATUAL
+// 6. CARRINHO / COMANDA ATUAL (RETIRADA, ENTREGA, MESA)
 // ==========================================
 function adicionarItemNaComanda(novoItem) {
     const existente = carrinho.find(
@@ -534,12 +540,23 @@ window.alterarModalidade = function (tipo) {
 
     const btnRetirada = document.getElementById('btn-retirada');
     const btnEntrega = document.getElementById('btn-entrega');
+    const btnMesa = document.getElementById('btn-mesa');
     if (btnRetirada) btnRetirada.classList.toggle('ativo', tipo === 'Retirada');
     if (btnEntrega) btnEntrega.classList.toggle('ativo', tipo === 'Entrega');
+    if (btnMesa) btnMesa.classList.toggle('ativo', tipo === 'Mesa');
 
+    const campoTelefone = document.getElementById('campo-telefone');
     const campoEndereco = document.getElementById('campo-endereco');
-    if (campoEndereco) {
-        campoEndereco.style.display = tipo === 'Entrega' ? 'block' : 'none';
+
+    if (tipo === 'Mesa') {
+        if (campoTelefone) campoTelefone.style.display = 'none';
+        if (campoEndereco) campoEndereco.style.display = 'none';
+    } else if (tipo === 'Entrega') {
+        if (campoTelefone) campoTelefone.style.display = 'block';
+        if (campoEndereco) campoEndereco.style.display = 'block';
+    } else {
+        if (campoTelefone) campoTelefone.style.display = 'block';
+        if (campoEndereco) campoEndereco.style.display = 'none';
     }
 };
 
@@ -583,6 +600,7 @@ window.removerItemCarrinho = function (index) {
 };
 
 function obterTelefoneDigitado() {
+    if (modalidadePedido === 'Mesa') return '';
     const ids = ['cliente-telefone', 'telefone-cliente', 'telefone', 'whatsapp'];
     for (const id of ids) {
         const el = document.getElementById(id);
@@ -594,6 +612,7 @@ function obterTelefoneDigitado() {
 }
 
 function obterTelefoneComanda(cmd) {
+    if (normalizarTexto(cmd?.tipo_pedido) === 'MESA') return '';
     return String(
         cmd?.cliente_telefone ||
         cmd?.telefone ||
@@ -628,11 +647,15 @@ window.enviarComanda = async function () {
 
     const total = itensNormalizados.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
 
+    let enderecoFinal = 'Retirada no local';
+    if (modalidadePedido === 'Entrega') enderecoFinal = clienteEndereco;
+    if (modalidadePedido === 'Mesa') enderecoFinal = 'Consumo na mesa';
+
     const novaComanda = {
         cliente_nome: clienteNome,
-        cliente_telefone: clienteTelefone || null,
+        cliente_telefone: modalidadePedido === 'Mesa' ? null : (clienteTelefone || null),
         tipo_pedido: modalidadePedido,
-        endereco: modalidadePedido === 'Entrega' ? clienteEndereco : 'Retirada no local',
+        endereco: enderecoFinal,
         forma_pagamento: formaPagamento,
         observacoes: observacoes || null,
         itens: itensNormalizados,
@@ -668,9 +691,7 @@ window.enviarComanda = async function () {
     if (document.getElementById('observacoes-pedido')) document.getElementById('observacoes-pedido').value = '';
     renderizarCarrinho();
 
-    if (btCharacteristicRP80 && btDeviceRP80?.gatt?.connected) {
-        await enviarTextoParaBluetoothRP80(montarTextoCupomRP80(comandaSalva), comandaSalva.id);
-    }
+    await imprimirComandaPorModalidade(comandaSalva, { silenciosoSemImpressora: true });
 };
 
 // ==========================================
@@ -790,8 +811,8 @@ function configurarFormularioAdmin() {
         const ordem = Number.isFinite(ordemDigitada) && ordemDigitada >= 1 && ordemDigitada <= LIMITE_TOP_POSICOES
             ? ordemDigitada
             : 999;
-        const precoM = parseFloat(document.getElementById('prod-preco-m')?.value) || null;
         const precoG = parseFloat(document.getElementById('prod-preco-g')?.value) || null;
+        const precoM = parseFloat(document.getElementById('prod-preco-m')?.value) || null;
         const precoDigitado = parseFloat(document.getElementById('prod-preco')?.value) || null;
         const precoUnico = precoDigitado || precoG || precoM || 0;
         const max_sabores = parseInt(document.getElementById('prod-max-sabores')?.value, 10) || 1;
@@ -800,7 +821,7 @@ function configurarFormularioAdmin() {
 
         if (!nome) return alert('Informe o nome do produto.');
         if (!categoria) return alert('Selecione a categoria do produto.');
-        if (!precoM && !precoG && !precoUnico) return alert('Informe pelo menos um preço (M, G ou Único).');
+        if (!precoG && !precoM && !precoUnico) return alert('Informe pelo menos um preço (G, M ou Único).');
 
         if (arquivoFoto) {
             const nomeLimpo = arquivoFoto.name.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -828,8 +849,8 @@ function configurarFormularioAdmin() {
             descricao,
             ordem,
             preco: precoUnico,
-            preco_m: precoM,
             preco_g: precoG,
+            preco_m: precoM,
             max_sabores,
             permite_sabores: max_sabores > 1,
             imagem_url,
@@ -877,8 +898,8 @@ window.editarProdutoAdmin = function (id) {
         const ord = obterOrdemProduto(prod);
         document.getElementById('prod-ordem').value = ord >= 1 && ord <= LIMITE_TOP_POSICOES ? String(ord) : '';
     }
-    if (document.getElementById('prod-preco-m')) document.getElementById('prod-preco-m').value = prod.preco_m ?? '';
     if (document.getElementById('prod-preco-g')) document.getElementById('prod-preco-g').value = prod.preco_g ?? '';
+    if (document.getElementById('prod-preco-m')) document.getElementById('prod-preco-m').value = prod.preco_m ?? '';
     if (document.getElementById('prod-preco')) document.getElementById('prod-preco').value = prod.preco ?? '';
     if (document.getElementById('prod-max-sabores')) document.getElementById('prod-max-sabores').value = prod.max_sabores || 1;
     if (document.getElementById('prod-imagem-atual')) document.getElementById('prod-imagem-atual').value = prod.imagem_url || '';
@@ -947,7 +968,6 @@ async function carregarComandasAdmin() {
     renderizarEntregasAdmin();
 }
 
-// Resolve o nome completo do item (evita sair só "2L" ou "1L" em refrigerantes)
 function obterNomeItemCupom(item) {
     if (!item || typeof item !== 'object') return 'Item';
 
@@ -982,8 +1002,9 @@ function formatarItensComanda(cmd) {
 
 function criarCardComandaHTML(cmd, opcoes = {}) {
     const { mostrarVisualizar = false } = opcoes;
-    const itensResumo = formatarItensComanda(cmd);
+    const isMesa = normalizarTexto(cmd.tipo_pedido) === 'MESA';
     const telefone = obterTelefoneComanda(cmd);
+    const itensResumo = formatarItensComanda(cmd);
 
     return `
         <div class="card-comanda">
@@ -991,8 +1012,8 @@ function criarCardComandaHTML(cmd, opcoes = {}) {
                 <strong>#${cmd.id} — ${cmd.cliente_nome || 'Cliente'}</strong>
                 <p>Data: ${formatarDataHoraBR(cmd.created_at)} | Modalidade: <b>${cmd.tipo_pedido || 'Retirada'}</b> | Pagamento: ${cmd.forma_pagamento || '-'}</p>
                 <p>Status: <b>${cmd.status || 'Novo'}</b> | Itens: ${itensResumo}</p>
-                ${telefone ? `<small>Tel: ${telefone}</small>` : '<small>Tel: não informado</small>'}
-                ${cmd.endereco ? `<small> — Endereço: ${cmd.endereco}</small>` : ''}
+                ${!isMesa && telefone ? `<small>Tel: ${telefone}</small>` : ''}
+                ${!isMesa && cmd.endereco ? `<small> — Endereço: ${cmd.endereco}</small>` : ''}
                 ${cmd.observacoes ? `<p><small>Obs: ${cmd.observacoes}</small></p>` : ''}
             </div>
             <div class="comanda-total">
@@ -1164,13 +1185,12 @@ window.excluirComanda = async function (id) {
 };
 
 // ==========================================
-// 8. VISUALIZAÇÃO E IMPRESSÃO BLUETOOTH RP80-PLUS (80mm)
+// 8. VISUALIZAÇÃO E IMPRESSÃO BLUETOOTH DUPLA (RP80-PLUS)
 // ==========================================
 function sanitizarTextoTermico(texto) {
     return String(texto || '')
         .replace(/—/g, '-')
         .replace(/–/g, '-')
-        .replace(/R\$/g, 'R$')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^\x20-\x7E\n\r]/g, ' ');
@@ -1193,6 +1213,9 @@ function quebrarLinhaCupom(texto, largura = 38) {
 }
 
 function montarTextoCupomRP80(cmd) {
+    const tipoNorm = normalizarTexto(cmd.tipo_pedido);
+    const isMesa = tipoNorm === 'MESA';
+    const isEntrega = tipoNorm.includes('ENTREGA');
     const telefone = obterTelefoneComanda(cmd);
     const linhas = [];
     const sepEq = '======================================';
@@ -1204,9 +1227,9 @@ function montarTextoCupomRP80(cmd) {
     linhas.push(`Comanda: #${cmd.id}`);
     linhas.push(`Data: ${formatarDataHoraBR(cmd.created_at)}`);
     linhas.push(`Cliente: ${cmd.cliente_nome || '-'}`);
-    if (telefone) linhas.push(`Tel: ${telefone}`);
+    if (!isMesa && telefone) linhas.push(`Tel: ${telefone}`);
     linhas.push(`Tipo: ${cmd.tipo_pedido || 'Retirada'}`);
-    if (cmd.endereco && normalizarTexto(cmd.tipo_pedido).includes('ENTREGA')) {
+    if (isEntrega && cmd.endereco) {
         linhas.push(...quebrarLinhaCupom(`End: ${cmd.endereco}`, 38));
     }
     linhas.push(`Pagamento: ${cmd.forma_pagamento || '-'}`);
@@ -1245,9 +1268,7 @@ function codificarBytesESCPS(textoCupom) {
         bytesTexto[i] = textoSeguro.charCodeAt(i) & 0x7f;
     }
 
-    // ESC @ (reset), ESC t 0 (ASCII/USA), ESC ! 0 (fonte normal limpa), ESC E 1 (negrito)
     const cabecalho = new Uint8Array([0x1b, 0x40, 0x1b, 0x74, 0x00, 0x1b, 0x21, 0x00, 0x1b, 0x45, 0x01]);
-    // ESC E 0 (desliga negrito), avança papel e corta parcial (GS V 66 3)
     const rodape = new Uint8Array([0x1b, 0x45, 0x00, 0x0d, 0x0a, 0x0d, 0x0a, 0x0d, 0x0a, 0x1d, 0x56, 0x42, 0x03]);
 
     const payload = new Uint8Array(cabecalho.length + bytesTexto.length + rodape.length);
@@ -1261,41 +1282,31 @@ function esperarMs(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-window.visualizarComanda = function (id) {
-    const cmd = todasComandas.find((c) => Number(c.id) === Number(id));
-    if (!cmd) return;
+function salvarSessaoBluetooth(slot, nome) {
+    try {
+        const atual = JSON.parse(sessionStorage.getItem(STORAGE_BT_KEY) || '{}');
+        atual[slot] = { nome, conectadoEm: Date.now() };
+        sessionStorage.setItem(STORAGE_BT_KEY, JSON.stringify(atual));
+    } catch (_) {}
+}
 
-    const modal = document.getElementById('modal-comanda');
-    const titulo = document.getElementById('modal-comanda-titulo');
-    const preview = document.getElementById('cupom-preview');
-    const btnImprimir = document.getElementById('btn-imprimir-modal-comanda');
+function limparSessaoBluetooth(slot) {
+    try {
+        const atual = JSON.parse(sessionStorage.getItem(STORAGE_BT_KEY) || '{}');
+        delete atual[slot];
+        sessionStorage.setItem(STORAGE_BT_KEY, JSON.stringify(atual));
+    } catch (_) {}
+}
 
-    if (titulo) titulo.textContent = `Comanda #${cmd.id} — ${cmd.cliente_nome || ''}`;
-    if (preview) preview.textContent = montarTextoCupomRP80(cmd);
-    if (btnImprimir) {
-        btnImprimir.onclick = () => imprimirComandaRP80(cmd.id);
-    }
-
-    if (modal) {
-        modal.classList.add('ativo');
-        modal.style.display = 'flex';
-    }
-};
-
-window.fecharModalComanda = function () {
-    const modal = document.getElementById('modal-comanda');
-    if (!modal) return;
-    modal.classList.remove('ativo');
-    modal.style.display = 'none';
-};
-
-function atualizarBotaoBluetoothUI(conectado) {
-    const btn = document.getElementById('btn-bluetooth-rp80');
+function atualizarBotaoBluetoothUI(slot, conectado) {
+    const idBotao = slot === 2 ? 'btn-bluetooth-rp80-2' : 'btn-bluetooth-rp80';
+    const btn = document.getElementById(idBotao);
     if (!btn) return;
     btn.classList.toggle('conectado', Boolean(conectado));
-    btn.textContent = 'ᛒ';
-    btn.setAttribute('aria-label', conectado ? 'Bluetooth conectado' : 'Bluetooth desconectado');
-    btn.setAttribute('title', conectado ? 'Bluetooth conectado' : 'Bluetooth desconectado');
+    btn.textContent = slot === 2 ? 'ᛒ2' : 'ᛒ';
+    const rotulo = slot === 2 ? 'Impressora 2 (Entrega)' : 'Impressora 1 (RP80-PLUS)';
+    btn.setAttribute('aria-label', conectado ? `${rotulo} conectada` : `${rotulo} desconectada`);
+    btn.setAttribute('title', conectado ? `${rotulo} conectada` : `${rotulo} desconectada`);
 }
 
 async function obterCaracteristicaEscrita(server) {
@@ -1311,7 +1322,45 @@ async function obterCaracteristicaEscrita(server) {
     return null;
 }
 
-window.conectarImpressoraBluetooth = async function () {
+async function tentarReconectarBluetoothEmSegundoPlano() {
+    if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+
+    try {
+        const sessao = JSON.parse(sessionStorage.getItem(STORAGE_BT_KEY) || '{}');
+        const devicesPermitidos = await navigator.bluetooth.getDevices();
+        if (!devicesPermitidos.length) return;
+
+        for (const slot of [1, 2]) {
+            const infoSlot = sessao[slot];
+            if (!infoSlot) continue;
+
+            const alvo = devicesPermitidos.find((d) => (d.name || '') === infoSlot.nome) || devicesPermitidos[slot - 1];
+            if (!alvo) continue;
+
+            const server = await alvo.gatt.connect();
+            const ch = await obterCaracteristicaEscrita(server);
+            if (!ch) continue;
+
+            impressorasBT[slot].device = alvo;
+            impressorasBT[slot].characteristic = ch;
+            impressorasBT[slot].nome = alvo.name || (slot === 1 ? 'RP80-PLUS' : 'RP80-PLUS #2');
+
+            alvo.addEventListener('gattserverdisconnected', () => {
+                impressorasBT[slot].characteristic = null;
+                atualizarBotaoBluetoothUI(slot, false);
+            });
+
+            atualizarBotaoBluetoothUI(slot, true);
+        }
+    } catch (_) {
+        // Reconexão silenciosa não bloqueia o carregamento
+    }
+}
+
+window.conectarImpressoraBluetooth = async function (slot = 1) {
+    const alvoSlot = slot === 2 ? 2 : 1;
+    const slotObj = impressorasBT[alvoSlot];
+
     if (!navigator.bluetooth) {
         return alert(
             'Seu navegador não suporta Web Bluetooth direto. Use Chrome ou Edge em HTTPS (Android/Windows) ou use a janela de impressão do cupom.'
@@ -1319,13 +1368,19 @@ window.conectarImpressoraBluetooth = async function () {
     }
 
     try {
-        if (btDeviceRP80 && !btDeviceRP80.gatt.connected) {
-            const server = await btDeviceRP80.gatt.connect();
+        if (slotObj.device && slotObj.device.gatt.connected && slotObj.characteristic) {
+            atualizarBotaoBluetoothUI(alvoSlot, true);
+            return alert(`Impressora ${alvoSlot} (${slotObj.nome}) já está conectada.`);
+        }
+
+        if (slotObj.device && !slotObj.device.gatt.connected) {
+            const server = await slotObj.device.gatt.connect();
             const ch = await obterCaracteristicaEscrita(server);
             if (ch) {
-                btCharacteristicRP80 = ch;
-                atualizarBotaoBluetoothUI(true);
-                return;
+                slotObj.characteristic = ch;
+                salvarSessaoBluetooth(alvoSlot, slotObj.nome);
+                atualizarBotaoBluetoothUI(alvoSlot, true);
+                return alert(`Impressora ${alvoSlot} (${slotObj.nome}) reconectada!`);
             }
         }
 
@@ -1345,27 +1400,31 @@ window.conectarImpressoraBluetooth = async function () {
             return alert('Dispositivo conectado via Bluetooth, mas nenhuma característica de escrita ESC/POS foi exposta.');
         }
 
-        btDeviceRP80 = device;
-        btCharacteristicRP80 = characteristicEncontrada;
+        slotObj.device = device;
+        slotObj.characteristic = characteristicEncontrada;
+        slotObj.nome = device.name || (alvoSlot === 1 ? 'RP80-PLUS' : 'RP80-PLUS #2');
 
         device.addEventListener('gattserverdisconnected', () => {
-            btCharacteristicRP80 = null;
-            atualizarBotaoBluetoothUI(false);
+            slotObj.characteristic = null;
+            atualizarBotaoBluetoothUI(alvoSlot, false);
         });
 
-        atualizarBotaoBluetoothUI(true);
-        alert(`Impressora Bluetooth "${device.name || 'RP80-PLUS'}" conectada!`);
+        salvarSessaoBluetooth(alvoSlot, slotObj.nome);
+        atualizarBotaoBluetoothUI(alvoSlot, true);
+        alert(`Impressora ${alvoSlot} (${slotObj.nome}) conectada!`);
     } catch (err) {
-        console.error('Erro Bluetooth RP80-PLUS:', err);
+        console.error(`Erro Bluetooth slot ${alvoSlot}:`, err);
         if (err.name !== 'NotFoundError') {
-            alert('Não foi possível conectar via Bluetooth na RP80-PLUS: ' + err.message);
+            limparSessaoBluetooth(alvoSlot);
+            alert(`Não foi possível conectar a impressora ${alvoSlot}: ` + err.message);
         }
     }
 };
 
-async function enviarTextoParaBluetoothRP80(textoCupom, idComanda) {
-    if (!btCharacteristicRP80 || !btDeviceRP80?.gatt?.connected) {
-        throw new Error('Impressora Bluetooth não conectada');
+async function enviarTextoParaSlotBluetooth(slot, textoCupom) {
+    const slotObj = impressorasBT[slot];
+    if (!slotObj || !slotObj.characteristic || !slotObj.device?.gatt?.connected) {
+        throw new Error(`Impressora ${slot} não conectada`);
     }
 
     const payload = codificarBytesESCPS(textoCupom);
@@ -1373,15 +1432,13 @@ async function enviarTextoParaBluetoothRP80(textoCupom, idComanda) {
 
     for (let i = 0; i < payload.length; i += tamanhoBloco) {
         const fatia = payload.slice(i, i + tamanhoBloco);
-        if (btCharacteristicRP80.properties.writeWithoutResponse) {
-            await btCharacteristicRP80.writeValueWithoutResponse(fatia);
+        if (slotObj.characteristic.properties.writeWithoutResponse) {
+            await slotObj.characteristic.writeValueWithoutResponse(fatia);
         } else {
-            await btCharacteristicRP80.writeValue(fatia);
+            await slotObj.characteristic.writeValue(fatia);
         }
         await esperarMs(35);
     }
-
-    alert(`Comanda #${idComanda} enviada para a RP80-PLUS!`);
 }
 
 function enviarCupomViaJanelaImpressao(textoCupom) {
@@ -1390,7 +1447,7 @@ function enviarCupomViaJanelaImpressao(textoCupom) {
         return alert('Permita pop-ups no navegador para abrir o cupom de impressão.');
     }
 
-    const textoSeguro = textoCupom
+    const textoSeguro = sanitizarTextoTermico(textoCupom)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
@@ -1436,21 +1493,66 @@ function enviarCupomViaJanelaImpressao(textoCupom) {
     janela.document.close();
 }
 
-window.imprimirComandaRP80 = async function (id) {
-    const cmd = todasComandas.find((c) => Number(c.id) === Number(id));
-    if (!cmd) return;
-
+async function imprimirComandaPorModalidade(cmd, opcoes = {}) {
+    const { silenciosoSemImpressora = false } = opcoes;
     const textoCupom = montarTextoCupomRP80(cmd);
+    const isEntrega = normalizarTexto(cmd.tipo_pedido).includes('ENTREGA');
 
-    if (btCharacteristicRP80 && btDeviceRP80?.gatt?.connected) {
+    const slot1Conectado = Boolean(impressorasBT[1].characteristic && impressorasBT[1].device?.gatt?.connected);
+    const slot2Conectado = Boolean(impressorasBT[2].characteristic && impressorasBT[2].device?.gatt?.connected);
+
+    if (slot1Conectado) {
         try {
-            await enviarTextoParaBluetoothRP80(textoCupom, cmd.id);
+            await enviarTextoParaSlotBluetooth(1, textoCupom);
+
+            if (isEntrega && slot2Conectado) {
+                await enviarTextoParaSlotBluetooth(2, textoCupom);
+                alert(`Comanda #${cmd.id} impressa na RP80-PLUS (1) e na impressora 2 (Entrega)!`);
+            } else {
+                alert(`Comanda #${cmd.id} enviada para a RP80-PLUS!`);
+            }
             return;
         } catch (err) {
-            console.error('Falha ao enviar para RP80-PLUS via Bluetooth:', err);
-            alert('Falha no envio direto via Bluetooth (' + err.message + '). Abrindo janela de impressão...');
+            console.error('Falha na impressão Bluetooth principal:', err);
+            alert('Falha na RP80-PLUS (' + err.message + '). Abrindo janela de impressão...');
         }
     }
 
-    enviarCupomViaJanelaImpressao(textoCupom);
+    if (!silenciosoSemImpressora) {
+        enviarCupomViaJanelaImpressao(textoCupom);
+    }
+}
+
+window.visualizarComanda = function (id) {
+    const cmd = todasComandas.find((c) => Number(c.id) === Number(id));
+    if (!cmd) return;
+
+    const modal = document.getElementById('modal-comanda');
+    const titulo = document.getElementById('modal-comanda-titulo');
+    const preview = document.getElementById('cupom-preview');
+    const btnImprimir = document.getElementById('btn-imprimir-modal-comanda');
+
+    if (titulo) titulo.textContent = `Comanda #${cmd.id} — ${cmd.cliente_nome || ''}`;
+    if (preview) preview.textContent = montarTextoCupomRP80(cmd);
+    if (btnImprimir) {
+        btnImprimir.onclick = () => imprimirComandaRP80(cmd.id);
+    }
+
+    if (modal) {
+        modal.classList.add('ativo');
+        modal.style.display = 'flex';
+    }
+};
+
+window.fecharModalComanda = function () {
+    const modal = document.getElementById('modal-comanda');
+    if (!modal) return;
+    modal.classList.remove('ativo');
+    modal.style.display = 'none';
+};
+
+window.imprimirComandaRP80 = async function (id) {
+    const cmd = todasComandas.find((c) => Number(c.id) === Number(id));
+    if (!cmd) return;
+    await imprimirComandaPorModalidade(cmd, { silenciosoSemImpressora: false });
 };

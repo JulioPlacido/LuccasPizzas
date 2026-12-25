@@ -15,10 +15,11 @@
         <div class="container header-conteudo">
             <div>
                 <h1>Painel Administrativo — Luccas Pizzas</h1>
-                <p class="subtitulo">Cardápio, Posições 1º–10º, Comandas, Relatórios e Entregas</p>
+                <p class="subtitulo">Cardápio, Posições 1º–30º, Comandas, Relatórios e Entregas</p>
             </div>
             <div class="acoes-topo-admin">
-                <button type="button" id="btn-bluetooth-rp80" class="btn-bluetooth" onclick="conectarImpressoraBluetooth()" aria-label="Bluetooth" title="Bluetooth">ᛒ</button>
+                <button type="button" id="btn-bluetooth-rp80" class="btn-bluetooth" onclick="conectarImpressoraBluetooth(1)" aria-label="Bluetooth Impressora 1 (RP80-PLUS)" title="Impressora 1 (RP80-PLUS)">ᛒ</button>
+                <button type="button" id="btn-bluetooth-rp80-2" class="btn-bluetooth" onclick="conectarImpressoraBluetooth(2)" aria-label="Bluetooth Impressora 2" title="Impressora 2 (Entrega)">ᛒ2</button>
                 <a href="index.html" class="btn-admin-link">Voltar ao Cardápio</a>
             </div>
         </div>
@@ -61,9 +62,9 @@
                     </div>
 
                     <div class="campo-form">
-                        <label for="prod-ordem">Posição na grade principal (1º ao 10º lugar)</label>
+                        <label for="prod-ordem">Posição na grade principal (1º ao 30º lugar)</label>
                         <select id="prod-ordem">
-                            <option value="">Sem posição fixa (após 10º)</option>
+                            <option value="">Sem posição fixa (após 30º)</option>
                             <option value="1">1º lugar</option>
                             <option value="2">2º lugar</option>
                             <option value="3">3º lugar</option>
@@ -74,17 +75,37 @@
                             <option value="8">8º lugar</option>
                             <option value="9">9º lugar</option>
                             <option value="10">10º lugar</option>
+                            <option value="11">11º lugar</option>
+                            <option value="12">12º lugar</option>
+                            <option value="13">13º lugar</option>
+                            <option value="14">14º lugar</option>
+                            <option value="15">15º lugar</option>
+                            <option value="16">16º lugar</option>
+                            <option value="17">17º lugar</option>
+                            <option value="18">18º lugar</option>
+                            <option value="19">19º lugar</option>
+                            <option value="20">20º lugar</option>
+                            <option value="21">21º lugar</option>
+                            <option value="22">22º lugar</option>
+                            <option value="23">23º lugar</option>
+                            <option value="24">24º lugar</option>
+                            <option value="25">25º lugar</option>
+                            <option value="26">26º lugar</option>
+                            <option value="27">27º lugar</option>
+                            <option value="28">28º lugar</option>
+                            <option value="29">29º lugar</option>
+                            <option value="30">30º lugar</option>
                         </select>
                     </div>
 
                     <div class="grade-precos">
                         <div class="campo-form">
-                            <label for="prod-preco-m">Preço M (R$)</label>
-                            <input type="number" id="prod-preco-m" step="0.01" min="0" placeholder="0.00">
-                        </div>
-                        <div class="campo-form">
                             <label for="prod-preco-g">Preço G (R$)</label>
                             <input type="number" id="prod-preco-g" step="0.01" min="0" placeholder="0.00">
+                        </div>
+                        <div class="campo-form">
+                            <label for="prod-preco-m">Preço M (R$)</label>
+                            <input type="number" id="prod-preco-m" step="0.01" min="0" placeholder="0.00">
                         </div>
                         <div class="campo-form">
                             <label for="prod-preco">Preço Único (R$)</label>
@@ -111,10 +132,10 @@
 
             <div class="painel-card">
                 <div class="cabecalho-secao-admin">
-                    <h2>Top 10 Posições na Grade</h2>
-                    <button type="button" class="btn-secundario-admin" onclick="salvarTop10PosicoesAdmin()">Salvar Top 10</button>
+                    <h2>Top 30 Posições na Grade</h2>
+                    <button type="button" class="btn-secundario-admin" onclick="salvarTop30PosicoesAdmin()">Salvar Top 30</button>
                 </div>
-                <div id="grid-top10-admin" class="grid-top10-admin"></div>
+                <div id="grid-top30-admin" class="grid-top30-admin"></div>
 
                 <h2 style="margin-top: 22px;">Produtos Cadastrados</h2>
                 <div id="lista-produtos-admin" class="lista-admin"></div>
