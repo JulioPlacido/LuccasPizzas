@@ -4,6 +4,7 @@
 const SUPABASE_URL = 'https://ofxbuxjljweectdmvznk.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZWN0ZG12em5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5Njk2NTYsImV4cCI6MjExMjU0NTY1Nn0.bXCw_jZ7l9DpPESvEXANQu-fmPSy_I-7WukyRQAw6qI';
 
+const LIMITE_TOP_POSICOES = 30;
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let todosProdutos = [];
@@ -34,19 +35,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (document.getElementById('form-produto')) {
         configurarFormularioAdmin();
-        renderizarTop10Admin();
+        renderizarTop30Admin();
         renderizarListaAdmin();
         await carregarComandasAdmin();
     }
 });
 
 // ==========================================
-// 3. DADOS, ORDENAÇÃO (1º–10º) E CÁLCULOS
+// 3. DADOS, ORDENAÇÃO (1º–30º) E CÁLCULOS
 // ==========================================
 function obterOrdemProduto(prod) {
     const val = Number(prod?.ordem);
-    if (Number.isFinite(val) && val >= 1 && val <= 10) return val;
-    if (Number.isFinite(val) && val > 10 && val < 999) return val;
+    if (Number.isFinite(val) && val >= 1 && val <= LIMITE_TOP_POSICOES) return val;
+    if (Number.isFinite(val) && val > LIMITE_TOP_POSICOES && val < 999) return val;
     return 999;
 }
 
@@ -673,7 +674,7 @@ window.enviarComanda = async function () {
 };
 
 // ==========================================
-// 7. PAINEL ADMIN: TOP 10, PRODUTOS, PEDIDOS, RELATÓRIO E ENTREGAS
+// 7. PAINEL ADMIN: TOP 30, PRODUTOS, PEDIDOS, RELATÓRIO E ENTREGAS
 // ==========================================
 window.alternarAbaAdmin = function (nomeAba) {
     document.querySelectorAll('.aba-admin').forEach((btn) => {
@@ -695,7 +696,7 @@ window.alternarAbaAdmin = function (nomeAba) {
     });
 
     if (nomeAba === 'produtos') {
-        renderizarTop10Admin();
+        renderizarTop30Admin();
         renderizarListaAdmin();
     }
     if (nomeAba === 'pedidos') renderizarPedidosAdmin();
@@ -703,27 +704,28 @@ window.alternarAbaAdmin = function (nomeAba) {
     if (nomeAba === 'entregas') renderizarEntregasAdmin();
 };
 
-function renderizarTop10Admin() {
-    const container = document.getElementById('grid-top10-admin');
+function renderizarTop30Admin() {
+    const container = document.getElementById('grid-top30-admin');
     if (!container) return;
 
-    const opcoesProdutos = ['<option value="">— Vazio —</option>']
-        .concat(
-            todosProdutos.map(
-                (p) => `<option value="${p.id}">${p.nome} (${p.categoria || ''})</option>`
-            )
-        )
-        .join('');
-
     const linhas = [];
-    for (let pos = 1; pos <= 10; pos++) {
+    for (let pos = 1; pos <= LIMITE_TOP_POSICOES; pos++) {
         const atual = todosProdutos.find((p) => Number(p.ordem) === pos);
         const selecionado = atual ? String(atual.id) : '';
+        const opcoesHtml = ['<option value="">— Vazio —</option>']
+            .concat(
+                todosProdutos.map((p) => {
+                    const isSelected = String(p.id) === selecionado ? ' selected' : '';
+                    return `<option value="${p.id}"${isSelected}>${p.nome} (${p.categoria || ''})</option>`;
+                })
+            )
+            .join('');
+
         linhas.push(`
-            <div class="linha-top10">
+            <div class="linha-top30">
                 <span class="badge-pos">${pos}º</span>
-                <select class="select-top10" data-pos="${pos}">
-                    ${opcoesProdutos.replace(`value="${selecionado}"`, `value="${selecionado}" selected`)}
+                <select class="select-top30" data-pos="${pos}">
+                    ${opcoesHtml}
                 </select>
             </div>
         `);
@@ -732,8 +734,8 @@ function renderizarTop10Admin() {
     container.innerHTML = linhas.join('');
 }
 
-window.salvarTop10PosicoesAdmin = async function () {
-    const selects = Array.from(document.querySelectorAll('.select-top10'));
+window.salvarTop30PosicoesAdmin = async function () {
+    const selects = Array.from(document.querySelectorAll('.select-top30'));
     if (!selects.length) return;
 
     const mapaPosicoes = new Map();
@@ -752,7 +754,7 @@ window.salvarTop10PosicoesAdmin = async function () {
         for (const prod of todosProdutos) {
             const novaOrdem = mapaPosicoes.has(Number(prod.id))
                 ? mapaPosicoes.get(Number(prod.id))
-                : (Number(prod.ordem) >= 1 && Number(prod.ordem) <= 10 ? 999 : (Number(prod.ordem) || 999));
+                : (Number(prod.ordem) >= 1 && Number(prod.ordem) <= LIMITE_TOP_POSICOES ? 999 : (Number(prod.ordem) || 999));
 
             if (Number(prod.ordem || 999) !== novaOrdem) {
                 const { error } = await db
@@ -764,11 +766,11 @@ window.salvarTop10PosicoesAdmin = async function () {
         }
 
         await carregarProdutos();
-        renderizarTop10Admin();
+        renderizarTop30Admin();
         renderizarListaAdmin();
-        alert('Posições de 1º a 10º lugar salvas com sucesso!');
+        alert('Posições de 1º a 30º lugar salvas com sucesso!');
     } catch (err) {
-        console.error('Erro ao salvar Top 10:', err);
+        console.error('Erro ao salvar Top 30:', err);
         alert('Erro ao salvar posições: ' + err.message);
     }
 };
@@ -785,7 +787,9 @@ function configurarFormularioAdmin() {
         const nome = (document.getElementById('prod-nome')?.value || '').trim();
         const descricao = (document.getElementById('prod-descricao')?.value || '').trim();
         const ordemDigitada = parseInt(document.getElementById('prod-ordem')?.value, 10);
-        const ordem = Number.isFinite(ordemDigitada) && ordemDigitada >= 1 && ordemDigitada <= 10 ? ordemDigitada : 999;
+        const ordem = Number.isFinite(ordemDigitada) && ordemDigitada >= 1 && ordemDigitada <= LIMITE_TOP_POSICOES
+            ? ordemDigitada
+            : 999;
         const precoM = parseFloat(document.getElementById('prod-preco-m')?.value) || null;
         const precoG = parseFloat(document.getElementById('prod-preco-g')?.value) || null;
         const precoDigitado = parseFloat(document.getElementById('prod-preco')?.value) || null;
@@ -846,7 +850,7 @@ function configurarFormularioAdmin() {
 
         limparFormularioAdmin();
         await carregarProdutos();
-        renderizarTop10Admin();
+        renderizarTop30Admin();
         renderizarListaAdmin();
         alert('Produto salvo com sucesso!');
     });
@@ -871,7 +875,7 @@ window.editarProdutoAdmin = function (id) {
     if (document.getElementById('prod-descricao')) document.getElementById('prod-descricao').value = prod.descricao || '';
     if (document.getElementById('prod-ordem')) {
         const ord = obterOrdemProduto(prod);
-        document.getElementById('prod-ordem').value = ord >= 1 && ord <= 10 ? String(ord) : '';
+        document.getElementById('prod-ordem').value = ord >= 1 && ord <= LIMITE_TOP_POSICOES ? String(ord) : '';
     }
     if (document.getElementById('prod-preco-m')) document.getElementById('prod-preco-m').value = prod.preco_m ?? '';
     if (document.getElementById('prod-preco-g')) document.getElementById('prod-preco-g').value = prod.preco_g ?? '';
@@ -890,7 +894,7 @@ window.excluirProdutoAdmin = async function (id) {
     }
 
     await carregarProdutos();
-    renderizarTop10Admin();
+    renderizarTop30Admin();
     renderizarListaAdmin();
 };
 
@@ -906,7 +910,7 @@ function renderizarListaAdmin() {
     lista.innerHTML = todosProdutos
         .map((prod) => {
             const ord = obterOrdemProduto(prod);
-            const rotuloOrdem = ord >= 1 && ord <= 10 ? `${ord}º lugar` : 'Após 10º';
+            const rotuloOrdem = ord >= 1 && ord <= LIMITE_TOP_POSICOES ? `${ord}º lugar` : 'Após 30º';
             return `
             <div class="item-admin">
                 <div>
@@ -1160,22 +1164,53 @@ window.excluirComanda = async function (id) {
 };
 
 // ==========================================
-// 8. VISUALIZAÇÃO E IMPRESSÃO BLUETOOTH RP80-PLUS
+// 8. VISUALIZAÇÃO E IMPRESSÃO BLUETOOTH RP80-PLUS (80mm)
 // ==========================================
+function sanitizarTextoTermico(texto) {
+    return String(texto || '')
+        .replace(/—/g, '-')
+        .replace(/–/g, '-')
+        .replace(/R\$/g, 'R$')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\x20-\x7E\n\r]/g, ' ');
+}
+
+function quebrarLinhaCupom(texto, largura = 38) {
+    const limpo = sanitizarTextoTermico(texto);
+    if (limpo.length <= largura) return [limpo];
+
+    const partes = [];
+    let atual = limpo;
+    while (atual.length > largura) {
+        let corte = atual.lastIndexOf(' ', largura);
+        if (corte <= 10) corte = largura;
+        partes.push(atual.slice(0, corte).trimEnd());
+        atual = atual.slice(corte).trimStart();
+    }
+    if (atual) partes.push(atual);
+    return partes;
+}
+
 function montarTextoCupomRP80(cmd) {
     const telefone = obterTelefoneComanda(cmd);
     const linhas = [];
-    linhas.push('==============================');
-    linhas.push('        LUCCAS PIZZAS         ');
-    linhas.push('==============================');
+    const sepEq = '======================================';
+    const sepTr = '--------------------------------------';
+
+    linhas.push(sepEq);
+    linhas.push('            LUCCAS PIZZAS             ');
+    linhas.push(sepEq);
     linhas.push(`Comanda: #${cmd.id}`);
     linhas.push(`Data: ${formatarDataHoraBR(cmd.created_at)}`);
     linhas.push(`Cliente: ${cmd.cliente_nome || '-'}`);
-    linhas.push(`Tel: ${telefone || '-'}`);
+    if (telefone) linhas.push(`Tel: ${telefone}`);
     linhas.push(`Tipo: ${cmd.tipo_pedido || 'Retirada'}`);
-    if (cmd.endereco) linhas.push(`End: ${cmd.endereco}`);
+    if (cmd.endereco && normalizarTexto(cmd.tipo_pedido).includes('ENTREGA')) {
+        linhas.push(...quebrarLinhaCupom(`End: ${cmd.endereco}`, 38));
+    }
     linhas.push(`Pagamento: ${cmd.forma_pagamento || '-'}`);
-    linhas.push('------------------------------');
+    linhas.push(sepTr);
     linhas.push('ITENS:');
 
     if (Array.isArray(cmd.itens) && cmd.itens.length) {
@@ -1183,7 +1218,8 @@ function montarTextoCupomRP80(cmd) {
             const qtd = item.quantidade || 1;
             const nomeItem = obterNomeItemCupom(item);
             const sub = formatarMoeda(item.subtotal || item.preco_unitario || 0);
-            linhas.push(`${qtd}x ${nomeItem}`);
+
+            linhas.push(...quebrarLinhaCupom(`${qtd}x ${nomeItem}`, 38));
             linhas.push(`   Subtotal: ${sub}`);
         });
     } else {
@@ -1191,15 +1227,38 @@ function montarTextoCupomRP80(cmd) {
     }
 
     if (cmd.observacoes) {
-        linhas.push('------------------------------');
-        linhas.push(`Obs: ${cmd.observacoes}`);
+        linhas.push(sepTr);
+        linhas.push(...quebrarLinhaCupom(`Obs: ${cmd.observacoes}`, 38));
     }
 
-    linhas.push('------------------------------');
+    linhas.push(sepTr);
     linhas.push(`TOTAL: ${formatarMoeda(cmd.total)}`);
-    linhas.push('==============================');
+    linhas.push(sepEq);
     linhas.push('');
     return linhas.join('\n');
+}
+
+function codificarBytesESCPS(textoCupom) {
+    const textoSeguro = sanitizarTextoTermico(textoCupom).replace(/\r?\n/g, '\r\n');
+    const bytesTexto = new Uint8Array(textoSeguro.length);
+    for (let i = 0; i < textoSeguro.length; i++) {
+        bytesTexto[i] = textoSeguro.charCodeAt(i) & 0x7f;
+    }
+
+    // ESC @ (reset), ESC t 0 (ASCII/USA), ESC ! 0 (fonte normal limpa), ESC E 1 (negrito)
+    const cabecalho = new Uint8Array([0x1b, 0x40, 0x1b, 0x74, 0x00, 0x1b, 0x21, 0x00, 0x1b, 0x45, 0x01]);
+    // ESC E 0 (desliga negrito), avança papel e corta parcial (GS V 66 3)
+    const rodape = new Uint8Array([0x1b, 0x45, 0x00, 0x0d, 0x0a, 0x0d, 0x0a, 0x0d, 0x0a, 0x1d, 0x56, 0x42, 0x03]);
+
+    const payload = new Uint8Array(cabecalho.length + bytesTexto.length + rodape.length);
+    payload.set(cabecalho, 0);
+    payload.set(bytesTexto, cabecalho.length);
+    payload.set(rodape, cabecalho.length + bytesTexto.length);
+    return payload;
+}
+
+function esperarMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 window.visualizarComanda = function (id) {
@@ -1309,17 +1368,9 @@ async function enviarTextoParaBluetoothRP80(textoCupom, idComanda) {
         throw new Error('Impressora Bluetooth não conectada');
     }
 
-    const encoder = new TextEncoder();
-    const initCmd = new Uint8Array([0x1b, 0x40, 0x1b, 0x45, 0x01]);
-    const feedCutCmd = new Uint8Array([0x1b, 0x45, 0x00, 0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x41, 0x03]);
-    const corpoBytes = encoder.encode(textoCupom);
+    const payload = codificarBytesESCPS(textoCupom);
+    const tamanhoBloco = 96;
 
-    const payload = new Uint8Array(initCmd.length + corpoBytes.length + feedCutCmd.length);
-    payload.set(initCmd, 0);
-    payload.set(corpoBytes, initCmd.length);
-    payload.set(feedCutCmd, initCmd.length + corpoBytes.length);
-
-    const tamanhoBloco = 180;
     for (let i = 0; i < payload.length; i += tamanhoBloco) {
         const fatia = payload.slice(i, i + tamanhoBloco);
         if (btCharacteristicRP80.properties.writeWithoutResponse) {
@@ -1327,6 +1378,7 @@ async function enviarTextoParaBluetoothRP80(textoCupom, idComanda) {
         } else {
             await btCharacteristicRP80.writeValue(fatia);
         }
+        await esperarMs(35);
     }
 
     alert(`Comanda #${idComanda} enviada para a RP80-PLUS!`);
