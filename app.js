@@ -16,6 +16,7 @@ let modalidadePedido = 'Retirada';
 let produtoSelecionadoModal = null;
 let modoModalAtual = 'UNICO';
 let tamanhoSelecionadoModal = 'G';
+let bordaSelecionadaModal = ''; // '' = sem borda
 
 // Estado de até 2 impressoras Bluetooth (1 = RP80-PLUS principal, 2 = secundária para Entrega)
 const impressorasBT = {
@@ -49,7 +50,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // ==========================================
-// 3. DADOS, ORDENAÇÃO (1º–30º) E CÁLCULOS
+// 3. DADOS, ORDENAÇÃO (1º–30º), BORDAS E CÁLCULOS
 // ==========================================
 function obterOrdemProduto(prod) {
     const val = Number(prod?.ordem);
@@ -79,6 +80,43 @@ async function carregarProdutos() {
     }
 
     todosProdutos = ordenarProdutosParaGrade(data || []);
+}
+
+function ehPizzaDoce(categoria) {
+    return normalizarTexto(categoria).includes('DOCE');
+}
+
+function ehPizzaSalgada(categoria) {
+    return normalizarTexto(categoria).includes('SALGADA');
+}
+
+function ehPizza(categoria) {
+    return ehPizzaDoce(categoria) || ehPizzaSalgada(categoria);
+}
+
+function obterOpcoesBordasPorCategoria(categoria) {
+    if (ehPizzaDoce(categoria)) {
+        return ['Chocolate', 'Goiabada'];
+    }
+    if (ehPizzaSalgada(categoria)) {
+        return ['Catupiry', 'Cheddar'];
+    }
+    return [];
+}
+
+function obterPrecoBorda(categoria, bordaNome, tamanho = 'G') {
+    if (!bordaNome) return 0;
+    const tam = tamanho === 'M' ? 'M' : 'G';
+    const opcoesValidas = obterOpcoesBordasPorCategoria(categoria);
+    if (!opcoesValidas.includes(bordaNome)) return 0;
+
+    if (ehPizzaDoce(categoria)) {
+        return tam === 'G' ? 8 : 4;
+    }
+    if (ehPizzaSalgada(categoria)) {
+        return tam === 'G' ? 6 : 4;
+    }
+    return 0;
 }
 
 function obterPrecoPorTamanho(prod, tamanho = 'G') {
@@ -257,12 +295,74 @@ function renderizarCatalogo() {
 }
 
 // ==========================================
-// 5. MODAIS: ESCOLHER (G PRIMEIRO, DEPOIS M) E 2 SABORES
+// 5. MODAIS: ESCOLHER (G, M + BORDAS) E 2 SABORES (SALGADA/DOCE + BORDAS)
 // ==========================================
 function definirTamanhoPadrao(prod) {
     if (Number(prod.preco_g || 0) > 0) return 'G';
     if (Number(prod.preco_m || 0) > 0) return 'M';
     return 'G';
+}
+
+function obterCategoriaAtivaParaBordas(saboresEscolhidos = []) {
+    if (modoModalAtual === 'DOIS_SABORES' && saboresEscolhidos.length) {
+        const temDoce = saboresEscolhidos.some((s) => ehPizzaDoce(s.categoria));
+        const temSalgada = saboresEscolhidos.some((s) => ehPizzaSalgada(s.categoria));
+        if (temDoce && !temSalgada) return 'PIZZAS DOCES';
+        if (temSalgada && !temDoce) return 'PIZZAS SALGADAS';
+        if (produtoSelecionadoModal && ehPizza(produtoSelecionadoModal.categoria)) {
+            return produtoSelecionadoModal.categoria;
+        }
+        return 'PIZZAS SALGADAS';
+    }
+    return produtoSelecionadoModal?.categoria || '';
+}
+
+function renderizarSeletorBordas(categoriaRef) {
+    const bloco = document.getElementById('bloco-bordas');
+    const lista = document.getElementById('lista-bordas');
+    if (!bloco || !lista) return;
+
+    const opcoes = obterOpcoesBordasPorCategoria(categoriaRef);
+    if (!opcoes.length) {
+        bordaSelecionadaModal = '';
+        bloco.style.display = 'none';
+        lista.innerHTML = '';
+        return;
+    }
+
+    if (bordaSelecionadaModal && !opcoes.includes(bordaSelecionadaModal)) {
+        bordaSelecionadaModal = '';
+    }
+
+    bloco.style.display = 'block';
+    const tam = tamanhoSelecionadoModal === 'M' ? 'M' : 'G';
+
+    const botoes = [
+        `
+        <button
+            type="button"
+            class="btn-borda ${bordaSelecionadaModal === '' ? 'ativo' : ''}"
+            onclick="selecionarBordaModal('')"
+        >
+            Sem borda (R$ 0,00)
+        </button>
+        `
+    ].concat(
+        opcoes.map((nomeBorda) => {
+            const precoBorda = obterPrecoBorda(categoriaRef, nomeBorda, tam);
+            return `
+                <button
+                    type="button"
+                    class="btn-borda ${bordaSelecionadaModal === nomeBorda ? 'ativo' : ''}"
+                    onclick="selecionarBordaModal('${nomeBorda}')"
+                >
+                    ${nomeBorda} (${tam}) — ${formatarMoeda(precoBorda)}
+                </button>
+            `;
+        })
+    );
+
+    lista.innerHTML = botoes.join('');
 }
 
 function renderizarSeletorTamanhos(prod) {
@@ -321,6 +421,7 @@ window.abrirModalEscolhaSimples = function (produtoId) {
     produtoSelecionadoModal = prod;
     modoModalAtual = 'UNICO';
     tamanhoSelecionadoModal = definirTamanhoPadrao(prod);
+    bordaSelecionadaModal = '';
 
     const modal = document.getElementById('modal-produto');
     const titulo = document.getElementById('modal-titulo');
@@ -328,10 +429,11 @@ window.abrirModalEscolhaSimples = function (produtoId) {
     const blocoSabores = document.getElementById('bloco-sabores');
 
     if (titulo) titulo.textContent = `${prod.nome} — Tamanho e Valor`;
-    if (desc) desc.textContent = prod.descricao || 'Escolha o tamanho desejado para adicionar à comanda.';
+    if (desc) desc.textContent = prod.descricao || 'Escolha o tamanho e, se quiser, a borda recheada.';
     if (blocoSabores) blocoSabores.style.display = 'none';
 
     renderizarSeletorTamanhos(prod);
+    renderizarSeletorBordas(prod.categoria);
     atualizarResumoModal();
 
     if (modal) {
@@ -363,6 +465,7 @@ window.abrirModalDoisSabores = function (produtoId) {
     produtoSelecionadoModal = prod;
     modoModalAtual = 'DOIS_SABORES';
     tamanhoSelecionadoModal = 'G';
+    bordaSelecionadaModal = '';
 
     const modal = document.getElementById('modal-produto');
     const titulo = document.getElementById('modal-titulo');
@@ -372,26 +475,27 @@ window.abrirModalDoisSabores = function (produtoId) {
     const listaSabores = document.getElementById('lista-sabores');
 
     if (titulo) titulo.textContent = `2 Sabores (Tamanho G) — A partir de ${prod.nome}`;
-    if (desc) desc.textContent = 'Disponível apenas no tamanho G. Selecione até 2 sabores: soma a metade de cada sabor escolhido.';
+    if (desc) desc.textContent = 'Disponível apenas no tamanho G. Misture salgada e doce se quiser: soma a metade de cada sabor + borda opcional.';
     if (blocoSabores) blocoSabores.style.display = 'block';
-    if (instrucao) instrucao.textContent = 'Marque até 2 sabores (cada metade vale 50% do sabor no tamanho G):';
+    if (instrucao) instrucao.textContent = 'Marque até 2 sabores (salgadas e/ou doces, cada metade vale 50% no tamanho G):';
 
     renderizarSeletorTamanhos(prod);
 
     if (listaSabores) {
-        const opcoesMesmaCategoria = ordenarProdutosParaGrade(
+        const opcoesPizzas = ordenarProdutosParaGrade(
             todosProdutos.filter(
                 (p) =>
                     p.disponivel !== false &&
-                    categoriaCombate(p.categoria, prod.categoria) &&
+                    ehPizza(p.categoria) &&
                     Number(p.preco_g || 0) > 0
             )
         );
 
-        listaSabores.innerHTML = opcoesMesmaCategoria
+        listaSabores.innerHTML = opcoesPizzas
             .map((item) => {
                 const checked = Number(item.id) === Number(prod.id) ? 'checked' : '';
                 const metadeItem = formatarMoeda(calcularMetadeTruncada(item.preco_g));
+                const tipoTag = ehPizzaDoce(item.categoria) ? 'Doce' : 'Salgada';
                 return `
                     <label class="sabor-item">
                         <input
@@ -401,13 +505,14 @@ window.abrirModalDoisSabores = function (produtoId) {
                             ${checked}
                             onchange="validarLimiteDoisSabores(); atualizarResumoModal()"
                         >
-                        <span>${item.nome} (1/2 G: ${metadeItem})</span>
+                        <span>${item.nome} [${tipoTag}] (1/2 G: ${metadeItem})</span>
                     </label>
                 `;
             })
             .join('');
     }
 
+    renderizarSeletorBordas(prod.categoria);
     atualizarResumoModal();
 
     if (modal) {
@@ -422,15 +527,32 @@ window.fecharModalProduto = function () {
     modal.classList.remove('ativo');
     modal.style.display = 'none';
     produtoSelecionadoModal = null;
+    bordaSelecionadaModal = '';
 };
 
 window.selecionarTamanhoModal = function (tam) {
     tamanhoSelecionadoModal = modoModalAtual === 'DOIS_SABORES' ? 'G' : tam;
     if (produtoSelecionadoModal) {
         renderizarSeletorTamanhos(produtoSelecionadoModal);
+        renderizarSeletorBordas(obterCategoriaAtivaParaBordas(obterSaboresSelecionadosModal()));
     }
     atualizarResumoModal();
 };
+
+window.selecionarBordaModal = function (nomeBorda) {
+    bordaSelecionadaModal = nomeBorda || '';
+    if (produtoSelecionadoModal) {
+        renderizarSeletorBordas(obterCategoriaAtivaParaBordas(obterSaboresSelecionadosModal()));
+    }
+    atualizarResumoModal();
+};
+
+function obterSaboresSelecionadosModal() {
+    const checks = Array.from(document.querySelectorAll('.check-sabor:checked'));
+    return checks
+        .map((c) => todosProdutos.find((p) => Number(p.id) === Number(c.value)))
+        .filter(Boolean);
+}
 
 window.validarLimiteDoisSabores = function () {
     const checks = Array.from(document.querySelectorAll('.check-sabor:checked'));
@@ -446,19 +568,20 @@ window.atualizarResumoModal = function () {
     if (!elTotal) return;
 
     if (modoModalAtual === 'UNICO') {
-        const preco = obterPrecoPorTamanho(produtoSelecionadoModal, tamanhoSelecionadoModal);
-        elTotal.textContent = formatarMoeda(preco);
+        const precoBase = obterPrecoPorTamanho(produtoSelecionadoModal, tamanhoSelecionadoModal);
+        const precoBorda = obterPrecoBorda(produtoSelecionadoModal.categoria, bordaSelecionadaModal, tamanhoSelecionadoModal);
+        elTotal.textContent = formatarMoeda(Number((precoBase + precoBorda).toFixed(2)));
         return;
     }
 
-    const checks = Array.from(document.querySelectorAll('.check-sabor:checked'));
-    const saboresEscolhidos = checks
-        .map((c) => todosProdutos.find((p) => Number(p.id) === Number(c.value)))
-        .filter(Boolean);
-
+    const saboresEscolhidos = obterSaboresSelecionadosModal();
     const listaFinal = saboresEscolhidos.length ? saboresEscolhidos : [produtoSelecionadoModal];
+    const catBordas = obterCategoriaAtivaParaBordas(listaFinal);
+    renderizarSeletorBordas(catBordas);
+
     const totalMetades = calcularPrecoDoisSabores(listaFinal, 'G');
-    elTotal.textContent = formatarMoeda(totalMetades);
+    const precoBorda = obterPrecoBorda(catBordas, bordaSelecionadaModal, 'G');
+    elTotal.textContent = formatarMoeda(Number((totalMetades + precoBorda).toFixed(2)));
 };
 
 function formatarNomeDoisSabores(saboresEscolhidos, tamanho = 'G') {
@@ -470,12 +593,18 @@ window.confirmarModalProduto = function () {
     if (!produtoSelecionadoModal) return;
 
     if (modoModalAtual === 'UNICO') {
-        const precoUnitario = obterPrecoPorTamanho(produtoSelecionadoModal, tamanhoSelecionadoModal);
+        const precoBase = obterPrecoPorTamanho(produtoSelecionadoModal, tamanhoSelecionadoModal);
+        const precoBorda = obterPrecoBorda(produtoSelecionadoModal.categoria, bordaSelecionadaModal, tamanhoSelecionadoModal);
+        const precoUnitario = Number((precoBase + precoBorda).toFixed(2));
+        const sufixoBorda = bordaSelecionadaModal ? ` + Borda ${bordaSelecionadaModal}` : '';
+
         adicionarItemNaComanda({
             produto_id: produtoSelecionadoModal.id,
             produto_nome: produtoSelecionadoModal.nome,
-            nome: `${produtoSelecionadoModal.nome} (${tamanhoSelecionadoModal})`,
+            nome: `${produtoSelecionadoModal.nome} (${tamanhoSelecionadoModal})${sufixoBorda}`,
             tamanho: tamanhoSelecionadoModal,
+            borda: bordaSelecionadaModal || null,
+            borda_valor: precoBorda,
             sabores: produtoSelecionadoModal.nome,
             quantidade: 1,
             preco_unitario: precoUnitario,
@@ -485,35 +614,37 @@ window.confirmarModalProduto = function () {
         return;
     }
 
-    const checks = Array.from(document.querySelectorAll('.check-sabor:checked'));
-    const saboresEscolhidos = checks
-        .map((c) => todosProdutos.find((p) => Number(p.id) === Number(c.value)))
-        .filter(Boolean);
-
+    const saboresEscolhidos = obterSaboresSelecionadosModal();
     if (!saboresEscolhidos.length) {
         return alert('Selecione pelo menos 1 sabor.');
     }
 
+    const catBordas = obterCategoriaAtivaParaBordas(saboresEscolhidos);
     const precoSomado = calcularPrecoDoisSabores(saboresEscolhidos, 'G');
+    const precoBorda = obterPrecoBorda(catBordas, bordaSelecionadaModal, 'G');
+    const precoUnitario = Number((precoSomado + precoBorda).toFixed(2));
     const nomesSabores = saboresEscolhidos.map((s) => s.nome).join(' / ');
-    const nomeFormatado = formatarNomeDoisSabores(saboresEscolhidos, 'G');
+    const sufixoBorda = bordaSelecionadaModal ? ` + Borda ${bordaSelecionadaModal}` : '';
+    const nomeFormatado = `${formatarNomeDoisSabores(saboresEscolhidos, 'G')}${sufixoBorda}`;
 
     adicionarItemNaComanda({
         produto_id: produtoSelecionadoModal.id,
         produto_nome: nomesSabores,
         nome: nomeFormatado,
         tamanho: 'G',
+        borda: bordaSelecionadaModal || null,
+        borda_valor: precoBorda,
         sabores: nomesSabores,
         quantidade: 1,
-        preco_unitario: precoSomado,
-        subtotal: precoSomado
+        preco_unitario: precoUnitario,
+        subtotal: precoUnitario
     });
 
     fecharModalProduto();
 };
 
 // ==========================================
-// 6. CARRINHO / COMANDA ATUAL (RETIRADA, ENTREGA, MESA)
+// 6. CARRINHO / COMANDA ATUAL (RETIRADA, ENTREGA + TAXA, MESA)
 // ==========================================
 function adicionarItemNaComanda(novoItem) {
     const existente = carrinho.find(
@@ -535,6 +666,13 @@ function adicionarItemNaComanda(novoItem) {
     }
 }
 
+function obterTaxaEntregaDigitada() {
+    if (modalidadePedido !== 'Entrega') return 0;
+    const raw = parseFloat(document.getElementById('taxa-entrega')?.value);
+    if (!Number.isFinite(raw) || raw < 0) return 0;
+    return Number(raw.toFixed(2));
+}
+
 window.alterarModalidade = function (tipo) {
     modalidadePedido = tipo;
 
@@ -547,17 +685,23 @@ window.alterarModalidade = function (tipo) {
 
     const campoTelefone = document.getElementById('campo-telefone');
     const campoEndereco = document.getElementById('campo-endereco');
+    const campoTaxa = document.getElementById('campo-taxa-entrega');
 
     if (tipo === 'Mesa') {
         if (campoTelefone) campoTelefone.style.display = 'none';
         if (campoEndereco) campoEndereco.style.display = 'none';
+        if (campoTaxa) campoTaxa.style.display = 'none';
     } else if (tipo === 'Entrega') {
         if (campoTelefone) campoTelefone.style.display = 'block';
         if (campoEndereco) campoEndereco.style.display = 'block';
+        if (campoTaxa) campoTaxa.style.display = 'block';
     } else {
         if (campoTelefone) campoTelefone.style.display = 'block';
         if (campoEndereco) campoEndereco.style.display = 'none';
+        if (campoTaxa) campoTaxa.style.display = 'none';
     }
+
+    renderizarCarrinho();
 };
 
 function renderizarCarrinho() {
@@ -565,12 +709,23 @@ function renderizarCarrinho() {
         document.getElementById('itens-carrinho') ||
         document.getElementById('lista-comanda') ||
         document.getElementById('comanda-itens');
+    const subtotalEl = document.getElementById('subtotal-carrinho');
+    const linhaTaxaEl = document.getElementById('linha-taxa-resumo');
+    const taxaValorEl = document.getElementById('taxa-resumo-valor');
     const totalEl =
         document.getElementById('total-carrinho') ||
         document.getElementById('total-comanda');
 
-    const total = carrinho.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
-    if (totalEl) totalEl.textContent = formatarMoeda(total);
+    const subtotalItens = carrinho.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
+    const taxaEntrega = obterTaxaEntregaDigitada();
+    const totalGeral = Number((subtotalItens + taxaEntrega).toFixed(2));
+
+    if (subtotalEl) subtotalEl.textContent = formatarMoeda(subtotalItens);
+    if (linhaTaxaEl) {
+        linhaTaxaEl.style.display = modalidadePedido === 'Entrega' ? 'flex' : 'none';
+    }
+    if (taxaValorEl) taxaValorEl.textContent = formatarMoeda(taxaEntrega);
+    if (totalEl) totalEl.textContent = formatarMoeda(totalGeral);
 
     if (!container) return;
 
@@ -621,6 +776,12 @@ function obterTelefoneComanda(cmd) {
     ).trim();
 }
 
+function obterTaxaEntregaComanda(cmd) {
+    const val = Number(cmd?.taxa_entrega ?? cmd?.taxaEntrega ?? 0);
+    if (!Number.isFinite(val) || val < 0) return 0;
+    return Number(val.toFixed(2));
+}
+
 window.enviarComanda = async function () {
     if (!carrinho.length) {
         return alert('Adicione pelo menos um item à comanda antes de enviar.');
@@ -629,6 +790,7 @@ window.enviarComanda = async function () {
     const clienteNome = (document.getElementById('cliente-nome')?.value || '').trim();
     const clienteTelefone = obterTelefoneDigitado();
     const clienteEndereco = (document.getElementById('cliente-endereco')?.value || '').trim();
+    const taxaEntrega = obterTaxaEntregaDigitada();
     const formaPagamento = document.getElementById('forma-pagamento')?.value || 'PIX';
     const observacoes = (document.getElementById('observacoes-pedido')?.value || '').trim();
 
@@ -645,7 +807,8 @@ window.enviarComanda = async function () {
         nome: obterNomeItemCupom(item)
     }));
 
-    const total = itensNormalizados.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
+    const subtotalItens = itensNormalizados.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
+    const total = Number((subtotalItens + taxaEntrega).toFixed(2));
 
     let enderecoFinal = 'Retirada no local';
     if (modalidadePedido === 'Entrega') enderecoFinal = clienteEndereco;
@@ -656,6 +819,7 @@ window.enviarComanda = async function () {
         cliente_telefone: modalidadePedido === 'Mesa' ? null : (clienteTelefone || null),
         tipo_pedido: modalidadePedido,
         endereco: enderecoFinal,
+        taxa_entrega: modalidadePedido === 'Entrega' ? taxaEntrega : 0,
         forma_pagamento: formaPagamento,
         observacoes: observacoes || null,
         itens: itensNormalizados,
@@ -663,7 +827,15 @@ window.enviarComanda = async function () {
         status: 'Novo'
     };
 
-    const { data, error } = await db.from('comandas').insert([novaComanda]).select();
+    let { data, error } = await db.from('comandas').insert([novaComanda]).select();
+
+    // Fallback caso a coluna taxa_entrega ainda não exista no banco Supabase
+    if (error && /taxa_entrega/i.test(error.message || '')) {
+        const { taxa_entrega: _ignorar, ...semColunaTaxa } = novaComanda;
+        const retry = await db.from('comandas').insert([semColunaTaxa]).select();
+        data = retry.data;
+        error = retry.error;
+    }
 
     if (error) {
         console.error('Erro ao salvar comanda:', error);
@@ -675,6 +847,7 @@ window.enviarComanda = async function () {
         ...novaComanda,
         ...retornoBanco,
         id: retornoBanco.id ?? 'NOVO',
+        taxa_entrega: retornoBanco.taxa_entrega ?? novaComanda.taxa_entrega,
         cliente_telefone: retornoBanco.cliente_telefone || novaComanda.cliente_telefone,
         created_at: retornoBanco.created_at || new Date().toISOString()
     };
@@ -688,6 +861,7 @@ window.enviarComanda = async function () {
     if (document.getElementById('cliente-nome')) document.getElementById('cliente-nome').value = '';
     if (document.getElementById('cliente-telefone')) document.getElementById('cliente-telefone').value = '';
     if (document.getElementById('cliente-endereco')) document.getElementById('cliente-endereco').value = '';
+    if (document.getElementById('taxa-entrega')) document.getElementById('taxa-entrega').value = '0';
     if (document.getElementById('observacoes-pedido')) document.getElementById('observacoes-pedido').value = '';
     renderizarCarrinho();
 
@@ -1002,8 +1176,11 @@ function formatarItensComanda(cmd) {
 
 function criarCardComandaHTML(cmd, opcoes = {}) {
     const { mostrarVisualizar = false } = opcoes;
-    const isMesa = normalizarTexto(cmd.tipo_pedido) === 'MESA';
+    const tipoNorm = normalizarTexto(cmd.tipo_pedido);
+    const isMesa = tipoNorm === 'MESA';
+    const isEntrega = tipoNorm.includes('ENTREGA');
     const telefone = obterTelefoneComanda(cmd);
+    const taxaEntrega = isEntrega ? obterTaxaEntregaComanda(cmd) : 0;
     const itensResumo = formatarItensComanda(cmd);
 
     return `
@@ -1012,6 +1189,7 @@ function criarCardComandaHTML(cmd, opcoes = {}) {
                 <strong>#${cmd.id} — ${cmd.cliente_nome || 'Cliente'}</strong>
                 <p>Data: ${formatarDataHoraBR(cmd.created_at)} | Modalidade: <b>${cmd.tipo_pedido || 'Retirada'}</b> | Pagamento: ${cmd.forma_pagamento || '-'}</p>
                 <p>Status: <b>${cmd.status || 'Novo'}</b> | Itens: ${itensResumo}</p>
+                ${isEntrega && taxaEntrega > 0 ? `<p><small>Taxa de Entrega: ${formatarMoeda(taxaEntrega)}</small></p>` : ''}
                 ${!isMesa && telefone ? `<small>Tel: ${telefone}</small>` : ''}
                 ${!isMesa && cmd.endereco ? `<small> — Endereço: ${cmd.endereco}</small>` : ''}
                 ${cmd.observacoes ? `<p><small>Obs: ${cmd.observacoes}</small></p>` : ''}
@@ -1217,6 +1395,7 @@ function montarTextoCupomRP80(cmd) {
     const isMesa = tipoNorm === 'MESA';
     const isEntrega = tipoNorm.includes('ENTREGA');
     const telefone = obterTelefoneComanda(cmd);
+    const taxaEntrega = isEntrega ? obterTaxaEntregaComanda(cmd) : 0;
     const linhas = [];
     const sepEq = '======================================';
     const sepTr = '--------------------------------------';
@@ -1247,6 +1426,11 @@ function montarTextoCupomRP80(cmd) {
         });
     } else {
         linhas.push('Sem itens listados');
+    }
+
+    if (isEntrega) {
+        linhas.push(sepTr);
+        linhas.push(`Taxa de Entrega: ${formatarMoeda(taxaEntrega)}`);
     }
 
     if (cmd.observacoes) {

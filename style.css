@@ -352,14 +352,18 @@ body {
     justify-content: space-between;
     align-items: center;
     border-top: 1px solid var(--borda);
+    padding: 9px 0;
+    font-size: 0.95rem;
+}
+
+.resumo-total:last-of-type {
     border-bottom: 1px solid var(--borda);
-    padding: 12px 0;
     margin-bottom: 14px;
-    font-size: 1rem;
+    font-size: 1.02rem;
 }
 
 .resumo-total strong {
-    font-size: 1.15rem;
+    font-size: 1.12rem;
     color: #4ade80;
 }
 
@@ -458,11 +462,13 @@ body {
     border: 1px solid var(--borda);
     border-radius: 12px;
     width: 100%;
-    max-width: 480px;
+    max-width: 500px;
     padding: 18px;
     display: flex;
     flex-direction: column;
     gap: 12px;
+    max-height: 92vh;
+    overflow-y: auto;
 }
 
 .modal-topo {
@@ -505,6 +511,36 @@ body {
 }
 
 .btn-tamanho.ativo {
+    background-color: var(--destaque);
+    border-color: var(--destaque);
+    color: #ffffff;
+}
+
+.bloco-bordas {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.lista-bordas {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.btn-borda {
+    background-color: var(--superficie-2);
+    color: var(--texto);
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-borda.ativo {
     background-color: var(--destaque);
     border-color: var(--destaque);
     color: #ffffff;
