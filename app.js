@@ -16,9 +16,8 @@ let modalidadePedido = 'Retirada';
 let produtoSelecionadoModal = null;
 let modoModalAtual = 'UNICO';
 let tamanhoSelecionadoModal = 'G';
-let bordaSelecionadaModal = ''; // '' = sem borda
+let bordaSelecionadaModal = '';
 
-// Estado de até 2 impressoras Bluetooth (1 = RP80-PLUS principal, 2 = secundária para Entrega)
 const impressorasBT = {
     1: { device: null, characteristic: null, nome: 'RP80-PLUS' },
     2: { device: null, characteristic: null, nome: 'RP80-PLUS #2' }
@@ -442,11 +441,12 @@ window.abrirModalEscolhaSimples = function (produtoId) {
     } else {
         const valor = obterPrecoPorTamanho(prod, tamanhoSelecionadoModal);
         adicionarItemNaComanda({
+            tipo_item: 'UNICO',
             produto_id: prod.id,
             produto_nome: prod.nome,
             nome: `${prod.nome} (${tamanhoSelecionadoModal})`,
             tamanho: tamanhoSelecionadoModal,
-            sabores: prod.nome,
+            sabores: [prod.nome],
             quantidade: 1,
             preco_unitario: valor,
             subtotal: valor
@@ -584,11 +584,6 @@ window.atualizarResumoModal = function () {
     elTotal.textContent = formatarMoeda(Number((totalMetades + precoBorda).toFixed(2)));
 };
 
-function formatarNomeDoisSabores(saboresEscolhidos, tamanho = 'G') {
-    const partes = saboresEscolhidos.map((s) => `${s.nome}: 1/2`);
-    return `${partes.join(' + ')} - (${tamanho})`;
-}
-
 window.confirmarModalProduto = function () {
     if (!produtoSelecionadoModal) return;
 
@@ -599,13 +594,14 @@ window.confirmarModalProduto = function () {
         const sufixoBorda = bordaSelecionadaModal ? ` + Borda ${bordaSelecionadaModal}` : '';
 
         adicionarItemNaComanda({
+            tipo_item: 'UNICO',
             produto_id: produtoSelecionadoModal.id,
             produto_nome: produtoSelecionadoModal.nome,
-            nome: `${produtoSelecionadoModal.nome} (${tamanhoSelecionadoModal})${sufixoBorda}`,
+            nome: `${produtoSelecionadoModal.nome} - (${tamanhoSelecionadoModal})${sufixoBorda}`,
             tamanho: tamanhoSelecionadoModal,
             borda: bordaSelecionadaModal || null,
             borda_valor: precoBorda,
-            sabores: produtoSelecionadoModal.nome,
+            sabores: [produtoSelecionadoModal.nome],
             quantidade: 1,
             preco_unitario: precoUnitario,
             subtotal: precoUnitario
@@ -623,14 +619,13 @@ window.confirmarModalProduto = function () {
     const precoSomado = calcularPrecoDoisSabores(saboresEscolhidos, 'G');
     const precoBorda = obterPrecoBorda(catBordas, bordaSelecionadaModal, 'G');
     const precoUnitario = Number((precoSomado + precoBorda).toFixed(2));
-    const nomesSabores = saboresEscolhidos.map((s) => s.nome).join(' / ');
-    const sufixoBorda = bordaSelecionadaModal ? ` + Borda ${bordaSelecionadaModal}` : '';
-    const nomeFormatado = `${formatarNomeDoisSabores(saboresEscolhidos, 'G')}${sufixoBorda}`;
+    const nomesSabores = saboresEscolhidos.map((s) => s.nome);
 
     adicionarItemNaComanda({
+        tipo_item: 'DOIS_SABORES',
         produto_id: produtoSelecionadoModal.id,
-        produto_nome: nomesSabores,
-        nome: nomeFormatado,
+        produto_nome: nomesSabores.join(' / '),
+        nome: `${nomesSabores.join(' / ')} (G)`,
         tamanho: 'G',
         borda: bordaSelecionadaModal || null,
         borda_valor: precoBorda,
@@ -644,12 +639,119 @@ window.confirmarModalProduto = function () {
 };
 
 // ==========================================
-// 6. CARRINHO / COMANDA ATUAL (RETIRADA, ENTREGA + TAXA, MESA)
+// 6. FORMATAÇÃO DE ITENS (EMPILHADO 1/2 G)
+// ==========================================
+function ehItemDoisSabores(item) {
+    if (!item || typeof item !== 'object') return false;
+    if (item.tipo_item === 'DOIS_SABORES') return true;
+    if (Array.isArray(item.sabores) && item.sabores.length >= 2) return true;
+    return false;
+}
+
+function obterSaboresItem(item) {
+    if (Array.isArray(item?.sabores) && item.sabores.length) {
+        return item.sabores.map((s) => String(s).trim()).filter(Boolean);
+    }
+    const bruto = String(item?.produto_nome || item?.nome || '');
+    if (bruto.includes('/')) {
+        return bruto
+            .replace(/\s*\([GM]\)\s*/gi, '')
+            .split('/')
+            .map((s) => s.trim())
+            .filter(Boolean);
+    }
+    return bruto ? [bruto] : [];
+}
+
+function obterNomeItemCupom(item) {
+    if (!item || typeof item !== 'object') return 'Item';
+
+    const produtoCatalogo = item.produto_id
+        ? todosProdutos.find((p) => Number(p.id) === Number(item.produto_id))
+        : null;
+
+    const nomeBase = String(item.nome || item.produto_nome || '').trim();
+    const nomeCatalogo = String(produtoCatalogo?.nome || '').trim();
+
+    if (/^(2L|1L|1,5L|600ML|350ML|LATA)$/i.test(nomeBase) && nomeCatalogo) {
+        return nomeCatalogo;
+    }
+
+    if (!nomeBase && nomeCatalogo) {
+        return item.tamanho ? `${nomeCatalogo} - (${item.tamanho})` : nomeCatalogo;
+    }
+
+    if (nomeCatalogo && nomeBase && !normalizarTexto(nomeBase).includes(normalizarTexto(nomeCatalogo)) && nomeBase.length <= 6) {
+        return `${nomeCatalogo} ${nomeBase}`;
+    }
+
+    return nomeBase || 'Item';
+}
+
+function montarLinhasItemDetalhado(item) {
+    const qtd = item.quantidade || 1;
+    const subtotal = formatarMoeda(item.subtotal || item.preco_unitario || 0);
+    const borda = item.borda ? String(item.borda).trim() : '';
+
+    if (ehItemDoisSabores(item)) {
+        const tam = item.tamanho || 'G';
+        const sabores = obterSaboresItem(item);
+        const linhas = [`${qtd}x - (${tam})`];
+
+        if (sabores.length === 1) {
+            linhas.push(`1/2 ${sabores[0]}`);
+        } else {
+            sabores.slice(0, 2).forEach((sabor) => {
+                linhas.push(`1/2 ${sabor}`);
+            });
+        }
+
+        if (borda) {
+            linhas.push(`Borda: ${borda}`);
+        }
+        linhas.push(`subtotal: ${subtotal}`);
+        return linhas;
+    }
+
+    const nomeItem = obterNomeItemCupom(item);
+    const temBordaNoNome = normalizarTexto(nomeItem).includes('BORDA');
+    const titulo = borda && !temBordaNoNome ? `${nomeItem} + Borda ${borda}` : nomeItem;
+
+    return [
+        `${qtd}x ${titulo}`,
+        `subtotal: ${subtotal}`
+    ];
+}
+
+function formatarItensComanda(cmd) {
+    if (!Array.isArray(cmd.itens) || !cmd.itens.length) return 'Sem itens';
+    return cmd.itens
+        .map((item) => montarLinhasItemDetalhado(item).join(' | '))
+        .join('  ///  ');
+}
+
+// ==========================================
+// 7. CARRINHO / COMANDA ATUAL (RETIRADA, ENTREGA + TAXA, MESA)
 // ==========================================
 function adicionarItemNaComanda(novoItem) {
-    const existente = carrinho.find(
-        (item) => item.nome === novoItem.nome && Number(item.preco_unitario) === Number(novoItem.preco_unitario)
-    );
+    const chaveNova = JSON.stringify({
+        tipo: novoItem.tipo_item || 'UNICO',
+        tam: novoItem.tamanho || 'G',
+        sabores: obterSaboresItem(novoItem).map(normalizarTexto),
+        borda: normalizarTexto(novoItem.borda || ''),
+        nome: normalizarTexto(novoItem.nome || '')
+    });
+
+    const existente = carrinho.find((item) => {
+        const chaveItem = JSON.stringify({
+            tipo: item.tipo_item || 'UNICO',
+            tam: item.tamanho || 'G',
+            sabores: obterSaboresItem(item).map(normalizarTexto),
+            borda: normalizarTexto(item.borda || ''),
+            nome: normalizarTexto(item.nome || '')
+        });
+        return chaveItem === chaveNova && Number(item.preco_unitario) === Number(novoItem.preco_unitario);
+    });
 
     if (existente) {
         existente.quantidade += 1;
@@ -735,17 +837,19 @@ function renderizarCarrinho() {
     }
 
     container.innerHTML = carrinho
-        .map(
-            (item, idx) => `
-            <div class="item-carrinho">
-                <div>
-                    <strong>${obterNomeItemCupom(item)}</strong>
-                    <span>${item.quantidade}x ${formatarMoeda(item.preco_unitario)} = ${formatarMoeda(item.subtotal)}</span>
+        .map((item, idx) => {
+            const linhas = montarLinhasItemDetalhado(item)
+                .map((linha) => `<span class="linha-item-carrinho">${linha}</span>`)
+                .join('');
+            return `
+                <div class="item-carrinho">
+                    <div class="item-carrinho-corpo">
+                        ${linhas}
+                    </div>
+                    <button type="button" onclick="removerItemCarrinho(${idx})">Remover</button>
                 </div>
-                <button type="button" onclick="removerItemCarrinho(${idx})">Remover</button>
-            </div>
-        `
-        )
+            `;
+        })
         .join('');
 }
 
@@ -829,7 +933,6 @@ window.enviarComanda = async function () {
 
     let { data, error } = await db.from('comandas').insert([novaComanda]).select();
 
-    // Fallback caso a coluna taxa_entrega ainda não exista no banco Supabase
     if (error && /taxa_entrega/i.test(error.message || '')) {
         const { taxa_entrega: _ignorar, ...semColunaTaxa } = novaComanda;
         const retry = await db.from('comandas').insert([semColunaTaxa]).select();
@@ -869,7 +972,7 @@ window.enviarComanda = async function () {
 };
 
 // ==========================================
-// 7. PAINEL ADMIN: TOP 30, PRODUTOS, PEDIDOS, RELATÓRIO E ENTREGAS
+// 8. PAINEL ADMIN: TOP 30, PRODUTOS, PEDIDOS, RELATÓRIO E ENTREGAS
 // ==========================================
 window.alternarAbaAdmin = function (nomeAba) {
     document.querySelectorAll('.aba-admin').forEach((btn) => {
@@ -1142,38 +1245,6 @@ async function carregarComandasAdmin() {
     renderizarEntregasAdmin();
 }
 
-function obterNomeItemCupom(item) {
-    if (!item || typeof item !== 'object') return 'Item';
-
-    const produtoCatalogo = item.produto_id
-        ? todosProdutos.find((p) => Number(p.id) === Number(item.produto_id))
-        : null;
-
-    const nomeBase = String(item.nome || item.produto_nome || item.sabores || '').trim();
-    const nomeCatalogo = String(produtoCatalogo?.nome || '').trim();
-
-    if (/^(2L|1L|1,5L|600ML|350ML|LATA)$/i.test(nomeBase) && nomeCatalogo) {
-        return nomeCatalogo;
-    }
-
-    if (!nomeBase && nomeCatalogo) {
-        return item.tamanho ? `${nomeCatalogo} (${item.tamanho})` : nomeCatalogo;
-    }
-
-    if (nomeCatalogo && nomeBase && !normalizarTexto(nomeBase).includes(normalizarTexto(nomeCatalogo)) && nomeBase.length <= 6) {
-        return `${nomeCatalogo} ${nomeBase}`;
-    }
-
-    return nomeBase || 'Item';
-}
-
-function formatarItensComanda(cmd) {
-    if (!Array.isArray(cmd.itens) || !cmd.itens.length) return 'Sem itens';
-    return cmd.itens
-        .map((i) => `${i.quantidade || 1}x ${obterNomeItemCupom(i)} (${formatarMoeda(i.subtotal || i.preco_unitario || 0)})`)
-        .join(' | ');
-}
-
 function criarCardComandaHTML(cmd, opcoes = {}) {
     const { mostrarVisualizar = false } = opcoes;
     const tipoNorm = normalizarTexto(cmd.tipo_pedido);
@@ -1363,7 +1434,7 @@ window.excluirComanda = async function (id) {
 };
 
 // ==========================================
-// 8. VISUALIZAÇÃO E IMPRESSÃO BLUETOOTH DUPLA (RP80-PLUS)
+// 9. VISUALIZAÇÃO E IMPRESSÃO BLUETOOTH DUPLA (RP80-PLUS)
 // ==========================================
 function sanitizarTextoTermico(texto) {
     return String(texto || '')
@@ -1416,13 +1487,14 @@ function montarTextoCupomRP80(cmd) {
     linhas.push('ITENS:');
 
     if (Array.isArray(cmd.itens) && cmd.itens.length) {
-        cmd.itens.forEach((item) => {
-            const qtd = item.quantidade || 1;
-            const nomeItem = obterNomeItemCupom(item);
-            const sub = formatarMoeda(item.subtotal || item.preco_unitario || 0);
-
-            linhas.push(...quebrarLinhaCupom(`${qtd}x ${nomeItem}`, 38));
-            linhas.push(`   Subtotal: ${sub}`);
+        cmd.itens.forEach((item, indice) => {
+            if (indice > 0) {
+                linhas.push('');
+            }
+            const linhasItem = montarLinhasItemDetalhado(item);
+            linhasItem.forEach((linha) => {
+                linhas.push(...quebrarLinhaCupom(linha, 38));
+            });
         });
     } else {
         linhas.push('Sem itens listados');
@@ -1536,9 +1608,7 @@ async function tentarReconectarBluetoothEmSegundoPlano() {
 
             atualizarBotaoBluetoothUI(slot, true);
         }
-    } catch (_) {
-        // Reconexão silenciosa não bloqueia o carregamento
-    }
+    } catch (_) {}
 }
 
 window.conectarImpressoraBluetooth = async function (slot = 1) {
