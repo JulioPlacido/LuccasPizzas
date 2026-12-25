@@ -1,8 +1,8 @@
 // ==========================================
 // 1. CONFIGURAÇÃO SUPABASE (LUCCAS PIZZAS)
 // ==========================================
-Const SUPABASE_URL = ‘https://ofxbuxjljweectdmvznk.supabase.co’;
-Const SUPABASE_KEY = ‘eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZWN0ZG12em5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5Njk2NTYsImV4cCI6MjExMjU0NTY1Nn0.bXCw_jZ7l9DpPESvEXANQu-fmPSy_I-7WukyRQAw6qI’;
+Const SUPABASE_URL = 'https://ofxbuxjljweectdmvznk.supabase.co';
+Const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9meGJ1eGpsandlZWN0ZG12em5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5Njk2NTYsImV4cCI6MjExMjU0NTY1Nn0.bXCw_jZ7l9DpPESvEXANQu-fmPSy_I-7WukyRQAw6qI’;
 
 Const LIMITE_TOP_POSICOES = 30;
 Const STORAGE_BT_KEY = ‘luccas_pizzas_bt_sessao_v1’;
@@ -1898,3 +1898,4 @@ Window.imprimirComandaRP80 = async function (id) {
     If (!cmd) return;
     Await imprimirComandaPorModalidade(cmd, { silenciosoSemImpressora: false });
 };
+
