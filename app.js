@@ -34,18 +34,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (document.getElementById('form-produto')) {
         configurarFormularioAdmin();
+        renderizarTop10Admin();
         renderizarListaAdmin();
         await carregarComandasAdmin();
     }
 });
 
 // ==========================================
-// 3. DADOS, ORDENAÇÃO E CÁLCULOS DO CARDÁPIO
+// 3. DADOS, ORDENAÇÃO (1º–10º) E CÁLCULOS
 // ==========================================
 function obterOrdemProduto(prod) {
     const val = Number(prod?.ordem);
-    if (Number.isFinite(val) && val > 0) return val;
-    if (val === 0) return 0;
+    if (Number.isFinite(val) && val >= 1 && val <= 10) return val;
+    if (Number.isFinite(val) && val > 10 && val < 999) return val;
     return 999;
 }
 
@@ -90,7 +91,6 @@ function calcularMetadeTruncada(valor) {
     return Math.trunc(num * 50) / 100;
 }
 
-// Soma a metade truncada de cada sabor selecionado de acordo com o tamanho (padrão G para 2 sabores)
 function calcularPrecoDoisSabores(saboresSelecionados, tamanho = 'G') {
     if (!saboresSelecionados || saboresSelecionados.length === 0) return 0;
 
@@ -136,7 +136,6 @@ function categoriaCombate(catProduto, catAba) {
     return p.includes(a) || a.includes(p);
 }
 
-// Helpers de data local (YYYY-MM-DD e YYYY-MM)
 function obterChaveDiaLocal(isoOrDate) {
     const d = isoOrDate ? new Date(isoOrDate) : new Date();
     if (Number.isNaN(d.getTime())) return '';
@@ -223,7 +222,6 @@ function renderizarCatalogo() {
                 ? `<img src="${prod.imagem_url}" alt="${prod.nome}" class="produto-img" loading="lazy">`
                 : `<div class="produto-img sem-foto">Sem foto</div>`;
 
-            // 2 SABORES disponível apenas quando há opção de tamanho G (preco_g > 0)
             const temTamanhoG = precoG > 0;
             const botaoDoisSaboresHtml = temTamanhoG
                 ? `<button type="button" class="btn-dois-sabores" onclick="abrirModalDoisSabores(${prod.id})">2 SABORES</button>`
@@ -268,7 +266,6 @@ function renderizarSeletorTamanhos(prod) {
     const precoG = Number(prod.preco_g || 0);
     const precoBase = Number(prod.preco || 0);
 
-    // No modo 2 SABORES, exibe apenas a opção G
     if (modoModalAtual === 'DOIS_SABORES') {
         tamanhoSelecionadoModal = 'G';
         const valorG = precoG > 0 ? precoG : precoBase;
@@ -337,6 +334,7 @@ window.abrirModalEscolhaSimples = function (produtoId) {
         const valor = obterPrecoPorTamanho(prod, tamanhoSelecionadoModal);
         adicionarItemNaComanda({
             produto_id: prod.id,
+            produto_nome: prod.nome,
             nome: `${prod.nome} (${tamanhoSelecionadoModal})`,
             tamanho: tamanhoSelecionadoModal,
             sabores: prod.nome,
@@ -420,12 +418,7 @@ window.fecharModalProduto = function () {
 };
 
 window.selecionarTamanhoModal = function (tam) {
-    if (modoModalAtual === 'DOIS_SABORES' && tam !== 'G') {
-        tamanhoSelecionadoModal = 'G';
-    } else {
-        tamanhoSelecionadoModal = tam;
-    }
-
+    tamanhoSelecionadoModal = modoModalAtual === 'DOIS_SABORES' ? 'G' : tam;
     if (produtoSelecionadoModal) {
         renderizarSeletorTamanhos(produtoSelecionadoModal);
     }
@@ -473,6 +466,7 @@ window.confirmarModalProduto = function () {
         const precoUnitario = obterPrecoPorTamanho(produtoSelecionadoModal, tamanhoSelecionadoModal);
         adicionarItemNaComanda({
             produto_id: produtoSelecionadoModal.id,
+            produto_nome: produtoSelecionadoModal.nome,
             nome: `${produtoSelecionadoModal.nome} (${tamanhoSelecionadoModal})`,
             tamanho: tamanhoSelecionadoModal,
             sabores: produtoSelecionadoModal.nome,
@@ -499,6 +493,7 @@ window.confirmarModalProduto = function () {
 
     adicionarItemNaComanda({
         produto_id: produtoSelecionadoModal.id,
+        produto_nome: nomesSabores,
         nome: nomeFormatado,
         tamanho: 'G',
         sabores: nomesSabores,
@@ -541,7 +536,7 @@ window.alterarModalidade = function (tipo) {
     if (btnRetirada) btnRetirada.classList.toggle('ativo', tipo === 'Retirada');
     if (btnEntrega) btnEntrega.classList.toggle('ativo', tipo === 'Entrega');
 
-    const campoEndereco = document.getElementById('campo-endereco') || document.getElementById('cliente-endereco');
+    const campoEndereco = document.getElementById('campo-endereco');
     if (campoEndereco) {
         campoEndereco.style.display = tipo === 'Entrega' ? 'block' : 'none';
     }
@@ -571,7 +566,7 @@ function renderizarCarrinho() {
             (item, idx) => `
             <div class="item-carrinho">
                 <div>
-                    <strong>${item.nome}</strong>
+                    <strong>${obterNomeItemCupom(item)}</strong>
                     <span>${item.quantidade}x ${formatarMoeda(item.preco_unitario)} = ${formatarMoeda(item.subtotal)}</span>
                 </div>
                 <button type="button" onclick="removerItemCarrinho(${idx})">Remover</button>
@@ -586,13 +581,33 @@ window.removerItemCarrinho = function (index) {
     renderizarCarrinho();
 };
 
+function obterTelefoneDigitado() {
+    const ids = ['cliente-telefone', 'telefone-cliente', 'telefone', 'whatsapp'];
+    for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && String(el.value || '').trim()) {
+            return String(el.value).trim();
+        }
+    }
+    return '';
+}
+
+function obterTelefoneComanda(cmd) {
+    return String(
+        cmd?.cliente_telefone ||
+        cmd?.telefone ||
+        cmd?.whatsapp ||
+        ''
+    ).trim();
+}
+
 window.enviarComanda = async function () {
     if (!carrinho.length) {
         return alert('Adicione pelo menos um item à comanda antes de enviar.');
     }
 
     const clienteNome = (document.getElementById('cliente-nome')?.value || '').trim();
-    const clienteTelefone = (document.getElementById('cliente-telefone')?.value || '').trim();
+    const clienteTelefone = obterTelefoneDigitado();
     const clienteEndereco = (document.getElementById('cliente-endereco')?.value || '').trim();
     const formaPagamento = document.getElementById('forma-pagamento')?.value || 'PIX';
     const observacoes = (document.getElementById('observacoes-pedido')?.value || '').trim();
@@ -605,7 +620,12 @@ window.enviarComanda = async function () {
         return alert('Informe o endereço para entrega.');
     }
 
-    const total = carrinho.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
+    const itensNormalizados = carrinho.map((item) => ({
+        ...item,
+        nome: obterNomeItemCupom(item)
+    }));
+
+    const total = itensNormalizados.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
 
     const novaComanda = {
         cliente_nome: clienteNome,
@@ -614,7 +634,7 @@ window.enviarComanda = async function () {
         endereco: modalidadePedido === 'Entrega' ? clienteEndereco : 'Retirada no local',
         forma_pagamento: formaPagamento,
         observacoes: observacoes || null,
-        itens: carrinho,
+        itens: itensNormalizados,
         total,
         status: 'Novo'
     };
@@ -626,10 +646,13 @@ window.enviarComanda = async function () {
         return alert('Erro ao salvar comanda: ' + error.message);
     }
 
-    const comandaSalva = (Array.isArray(data) && data[0]) ? data[0] : {
+    const retornoBanco = (Array.isArray(data) && data[0]) ? data[0] : {};
+    const comandaSalva = {
         ...novaComanda,
-        id: 'NOVO',
-        created_at: new Date().toISOString()
+        ...retornoBanco,
+        id: retornoBanco.id ?? 'NOVO',
+        cliente_telefone: retornoBanco.cliente_telefone || novaComanda.cliente_telefone,
+        created_at: retornoBanco.created_at || new Date().toISOString()
     };
 
     if (!todasComandas.some((c) => Number(c.id) === Number(comandaSalva.id))) {
@@ -650,7 +673,7 @@ window.enviarComanda = async function () {
 };
 
 // ==========================================
-// 7. PAINEL ADMIN: ABAS, PRODUTOS, PEDIDOS, RELATÓRIO E ENTREGAS
+// 7. PAINEL ADMIN: TOP 10, PRODUTOS, PEDIDOS, RELATÓRIO E ENTREGAS
 // ==========================================
 window.alternarAbaAdmin = function (nomeAba) {
     document.querySelectorAll('.aba-admin').forEach((btn) => {
@@ -671,9 +694,83 @@ window.alternarAbaAdmin = function (nomeAba) {
         }
     });
 
+    if (nomeAba === 'produtos') {
+        renderizarTop10Admin();
+        renderizarListaAdmin();
+    }
     if (nomeAba === 'pedidos') renderizarPedidosAdmin();
     if (nomeAba === 'relatorio') renderizarRelatorioVendas();
     if (nomeAba === 'entregas') renderizarEntregasAdmin();
+};
+
+function renderizarTop10Admin() {
+    const container = document.getElementById('grid-top10-admin');
+    if (!container) return;
+
+    const opcoesProdutos = ['<option value="">— Vazio —</option>']
+        .concat(
+            todosProdutos.map(
+                (p) => `<option value="${p.id}">${p.nome} (${p.categoria || ''})</option>`
+            )
+        )
+        .join('');
+
+    const linhas = [];
+    for (let pos = 1; pos <= 10; pos++) {
+        const atual = todosProdutos.find((p) => Number(p.ordem) === pos);
+        const selecionado = atual ? String(atual.id) : '';
+        linhas.push(`
+            <div class="linha-top10">
+                <span class="badge-pos">${pos}º</span>
+                <select class="select-top10" data-pos="${pos}">
+                    ${opcoesProdutos.replace(`value="${selecionado}"`, `value="${selecionado}" selected`)}
+                </select>
+            </div>
+        `);
+    }
+
+    container.innerHTML = linhas.join('');
+}
+
+window.salvarTop10PosicoesAdmin = async function () {
+    const selects = Array.from(document.querySelectorAll('.select-top10'));
+    if (!selects.length) return;
+
+    const mapaPosicoes = new Map();
+    for (const sel of selects) {
+        const pos = Number(sel.dataset.pos);
+        const prodId = sel.value ? Number(sel.value) : null;
+        if (prodId) {
+            if (mapaPosicoes.has(prodId)) {
+                return alert(`O mesmo produto foi escolhido em mais de uma posição (${mapaPosicoes.get(prodId)}º e ${pos}º). Escolha produtos diferentes.`);
+            }
+            mapaPosicoes.set(prodId, pos);
+        }
+    }
+
+    try {
+        for (const prod of todosProdutos) {
+            const novaOrdem = mapaPosicoes.has(Number(prod.id))
+                ? mapaPosicoes.get(Number(prod.id))
+                : (Number(prod.ordem) >= 1 && Number(prod.ordem) <= 10 ? 999 : (Number(prod.ordem) || 999));
+
+            if (Number(prod.ordem || 999) !== novaOrdem) {
+                const { error } = await db
+                    .from('produtos')
+                    .update({ ordem: novaOrdem })
+                    .eq('id', prod.id);
+                if (error) throw error;
+            }
+        }
+
+        await carregarProdutos();
+        renderizarTop10Admin();
+        renderizarListaAdmin();
+        alert('Posições de 1º a 10º lugar salvas com sucesso!');
+    } catch (err) {
+        console.error('Erro ao salvar Top 10:', err);
+        alert('Erro ao salvar posições: ' + err.message);
+    }
 };
 
 function configurarFormularioAdmin() {
@@ -688,7 +785,7 @@ function configurarFormularioAdmin() {
         const nome = (document.getElementById('prod-nome')?.value || '').trim();
         const descricao = (document.getElementById('prod-descricao')?.value || '').trim();
         const ordemDigitada = parseInt(document.getElementById('prod-ordem')?.value, 10);
-        const ordem = Number.isFinite(ordemDigitada) ? ordemDigitada : 999;
+        const ordem = Number.isFinite(ordemDigitada) && ordemDigitada >= 1 && ordemDigitada <= 10 ? ordemDigitada : 999;
         const precoM = parseFloat(document.getElementById('prod-preco-m')?.value) || null;
         const precoG = parseFloat(document.getElementById('prod-preco-g')?.value) || null;
         const precoDigitado = parseFloat(document.getElementById('prod-preco')?.value) || null;
@@ -697,17 +794,9 @@ function configurarFormularioAdmin() {
         const arquivoFoto = document.getElementById('prod-foto')?.files?.[0] || null;
         let imagem_url = (document.getElementById('prod-imagem-atual')?.value || '').trim() || null;
 
-        if (!nome) {
-            return alert('Informe o nome do produto.');
-        }
-
-        if (!categoria) {
-            return alert('Selecione a categoria do produto.');
-        }
-
-        if (!precoM && !precoG && !precoUnico) {
-            return alert('Informe pelo menos um preço (M, G ou Único).');
-        }
+        if (!nome) return alert('Informe o nome do produto.');
+        if (!categoria) return alert('Selecione a categoria do produto.');
+        if (!precoM && !precoG && !precoUnico) return alert('Informe pelo menos um preço (M, G ou Único).');
 
         if (arquivoFoto) {
             const nomeLimpo = arquivoFoto.name.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -745,16 +834,9 @@ function configurarFormularioAdmin() {
 
         let resultado;
         if (id) {
-            resultado = await db
-                .from('produtos')
-                .update(dadosProduto)
-                .eq('id', id)
-                .select();
+            resultado = await db.from('produtos').update(dadosProduto).eq('id', id).select();
         } else {
-            resultado = await db
-                .from('produtos')
-                .insert([dadosProduto])
-                .select();
+            resultado = await db.from('produtos').insert([dadosProduto]).select();
         }
 
         if (resultado.error) {
@@ -764,6 +846,7 @@ function configurarFormularioAdmin() {
 
         limparFormularioAdmin();
         await carregarProdutos();
+        renderizarTop10Admin();
         renderizarListaAdmin();
         alert('Produto salvo com sucesso!');
     });
@@ -788,7 +871,7 @@ window.editarProdutoAdmin = function (id) {
     if (document.getElementById('prod-descricao')) document.getElementById('prod-descricao').value = prod.descricao || '';
     if (document.getElementById('prod-ordem')) {
         const ord = obterOrdemProduto(prod);
-        document.getElementById('prod-ordem').value = ord === 999 ? '' : ord;
+        document.getElementById('prod-ordem').value = ord >= 1 && ord <= 10 ? String(ord) : '';
     }
     if (document.getElementById('prod-preco-m')) document.getElementById('prod-preco-m').value = prod.preco_m ?? '';
     if (document.getElementById('prod-preco-g')) document.getElementById('prod-preco-g').value = prod.preco_g ?? '';
@@ -807,6 +890,7 @@ window.excluirProdutoAdmin = async function (id) {
     }
 
     await carregarProdutos();
+    renderizarTop10Admin();
     renderizarListaAdmin();
 };
 
@@ -822,7 +906,7 @@ function renderizarListaAdmin() {
     lista.innerHTML = todosProdutos
         .map((prod) => {
             const ord = obterOrdemProduto(prod);
-            const rotuloOrdem = ord === 999 ? 'Sem ordem (fim)' : `#${ord}`;
+            const rotuloOrdem = ord >= 1 && ord <= 10 ? `${ord}º lugar` : 'Após 10º';
             return `
             <div class="item-admin">
                 <div>
@@ -859,16 +943,43 @@ async function carregarComandasAdmin() {
     renderizarEntregasAdmin();
 }
 
+// Resolve o nome completo do item (evita sair só "2L" ou "1L" em refrigerantes)
+function obterNomeItemCupom(item) {
+    if (!item || typeof item !== 'object') return 'Item';
+
+    const produtoCatalogo = item.produto_id
+        ? todosProdutos.find((p) => Number(p.id) === Number(item.produto_id))
+        : null;
+
+    const nomeBase = String(item.nome || item.produto_nome || item.sabores || '').trim();
+    const nomeCatalogo = String(produtoCatalogo?.nome || '').trim();
+
+    if (/^(2L|1L|1,5L|600ML|350ML|LATA)$/i.test(nomeBase) && nomeCatalogo) {
+        return nomeCatalogo;
+    }
+
+    if (!nomeBase && nomeCatalogo) {
+        return item.tamanho ? `${nomeCatalogo} (${item.tamanho})` : nomeCatalogo;
+    }
+
+    if (nomeCatalogo && nomeBase && !normalizarTexto(nomeBase).includes(normalizarTexto(nomeCatalogo)) && nomeBase.length <= 6) {
+        return `${nomeCatalogo} ${nomeBase}`;
+    }
+
+    return nomeBase || 'Item';
+}
+
 function formatarItensComanda(cmd) {
     if (!Array.isArray(cmd.itens) || !cmd.itens.length) return 'Sem itens';
     return cmd.itens
-        .map((i) => `${i.quantidade || 1}x ${i.nome} (${formatarMoeda(i.subtotal || i.preco_unitario || 0)})`)
+        .map((i) => `${i.quantidade || 1}x ${obterNomeItemCupom(i)} (${formatarMoeda(i.subtotal || i.preco_unitario || 0)})`)
         .join(' | ');
 }
 
 function criarCardComandaHTML(cmd, opcoes = {}) {
     const { mostrarVisualizar = false } = opcoes;
     const itensResumo = formatarItensComanda(cmd);
+    const telefone = obterTelefoneComanda(cmd);
 
     return `
         <div class="card-comanda">
@@ -876,7 +987,7 @@ function criarCardComandaHTML(cmd, opcoes = {}) {
                 <strong>#${cmd.id} — ${cmd.cliente_nome || 'Cliente'}</strong>
                 <p>Data: ${formatarDataHoraBR(cmd.created_at)} | Modalidade: <b>${cmd.tipo_pedido || 'Retirada'}</b> | Pagamento: ${cmd.forma_pagamento || '-'}</p>
                 <p>Status: <b>${cmd.status || 'Novo'}</b> | Itens: ${itensResumo}</p>
-                ${cmd.cliente_telefone ? `<small>Tel: ${cmd.cliente_telefone}</small>` : ''}
+                ${telefone ? `<small>Tel: ${telefone}</small>` : '<small>Tel: não informado</small>'}
                 ${cmd.endereco ? `<small> — Endereço: ${cmd.endereco}</small>` : ''}
                 ${cmd.observacoes ? `<p><small>Obs: ${cmd.observacoes}</small></p>` : ''}
             </div>
@@ -985,7 +1096,8 @@ function renderizarEntregasAdmin() {
         if (diaFiltro && chaveDia !== diaFiltro) return false;
 
         if (busca) {
-            const alvo = normalizarTexto(`${cmd.cliente_nome || ''} ${cmd.endereco || ''} ${cmd.cliente_telefone || ''}`);
+            const telefone = obterTelefoneComanda(cmd);
+            const alvo = normalizarTexto(`${cmd.cliente_nome || ''} ${cmd.endereco || ''} ${telefone}`);
             if (!alvo.includes(busca)) return false;
         }
 
@@ -1029,28 +1141,21 @@ window.limparFiltrosEntregas = function () {
 };
 
 window.atualizarStatusComanda = async function (id, novoStatus) {
-    const { error } = await db
-        .from('comandas')
-        .update({ status: novoStatus })
-        .eq('id', id);
-
+    const { error } = await db.from('comandas').update({ status: novoStatus }).eq('id', id);
     if (error) {
         console.error('Erro ao atualizar comanda:', error);
         return alert('Erro ao atualizar status: ' + error.message);
     }
-
     await carregarComandasAdmin();
 };
 
 window.excluirComanda = async function (id) {
     if (!confirm(`Deseja realmente excluir a comanda #${id}?`)) return;
-
     const { error } = await db.from('comandas').delete().eq('id', id);
     if (error) {
         console.error('Erro ao excluir comanda:', error);
         return alert('Erro ao excluir comanda: ' + error.message);
     }
-
     await carregarComandasAdmin();
 };
 
@@ -1058,6 +1163,7 @@ window.excluirComanda = async function (id) {
 // 8. VISUALIZAÇÃO E IMPRESSÃO BLUETOOTH RP80-PLUS
 // ==========================================
 function montarTextoCupomRP80(cmd) {
+    const telefone = obterTelefoneComanda(cmd);
     const linhas = [];
     linhas.push('==============================');
     linhas.push('        LUCCAS PIZZAS         ');
@@ -1065,7 +1171,7 @@ function montarTextoCupomRP80(cmd) {
     linhas.push(`Comanda: #${cmd.id}`);
     linhas.push(`Data: ${formatarDataHoraBR(cmd.created_at)}`);
     linhas.push(`Cliente: ${cmd.cliente_nome || '-'}`);
-    if (cmd.cliente_telefone) linhas.push(`Tel: ${cmd.cliente_telefone}`);
+    linhas.push(`Tel: ${telefone || '-'}`);
     linhas.push(`Tipo: ${cmd.tipo_pedido || 'Retirada'}`);
     if (cmd.endereco) linhas.push(`End: ${cmd.endereco}`);
     linhas.push(`Pagamento: ${cmd.forma_pagamento || '-'}`);
@@ -1075,8 +1181,9 @@ function montarTextoCupomRP80(cmd) {
     if (Array.isArray(cmd.itens) && cmd.itens.length) {
         cmd.itens.forEach((item) => {
             const qtd = item.quantidade || 1;
+            const nomeItem = obterNomeItemCupom(item);
             const sub = formatarMoeda(item.subtotal || item.preco_unitario || 0);
-            linhas.push(`${qtd}x ${item.nome}`);
+            linhas.push(`${qtd}x ${nomeItem}`);
             linhas.push(`   Subtotal: ${sub}`);
         });
     } else {

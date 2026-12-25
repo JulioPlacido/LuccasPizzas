@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Painel de Controle - Luccas Pizzas</title>
+    <title>Painel Admin - Luccas Pizzas</title>
     <link rel="stylesheet" href="style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,41 +14,29 @@
     <header class="topo-site">
         <div class="container header-conteudo">
             <div>
-                <h1>Painel de Controle — Luccas Pizzas</h1>
-                <p class="subtitulo">Produtos, Pedidos, Relatório, Entregas e Impressão RP80-PLUS</p>
+                <h1>Painel Administrativo — Luccas Pizzas</h1>
+                <p class="subtitulo">Cardápio, Posições 1º–10º, Comandas, Relatórios e Entregas</p>
             </div>
             <div class="acoes-topo-admin">
-                <button type="button" id="btn-bluetooth-rp80" class="btn-bluetooth" onclick="conectarImpressoraBluetooth()">
-                    BT RP80-PLUS: Desconectada
-                </button>
-                <a href="index.html" class="btn-admin-link">Ver Cardápio</a>
+                <button type="button" id="btn-bluetooth-rp80" class="btn-bluetooth" onclick="conectarImpressoraBluetooth()" aria-label="Bluetooth" title="Bluetooth">ᛒ</button>
+                <a href="index.html" class="btn-admin-link">Voltar ao Cardápio</a>
             </div>
         </div>
     </header>
 
     <main class="container">
-        <!-- Navegação das páginas / abas do Admin -->
-        <nav class="abas-admin" aria-label="Seções do Painel Admin">
-            <button type="button" class="aba-admin ativa" data-aba-admin="produtos" onclick="alternarAbaAdmin('produtos')">
-                Produtos
-            </button>
-            <button type="button" class="aba-admin" data-aba-admin="pedidos" onclick="alternarAbaAdmin('pedidos')">
-                Pedidos
-            </button>
-            <button type="button" class="aba-admin" data-aba-admin="relatorio" onclick="alternarAbaAdmin('relatorio')">
-                Relatório
-            </button>
-            <button type="button" class="aba-admin" data-aba-admin="entregas" onclick="alternarAbaAdmin('entregas')">
-                Entregas
-            </button>
+        <nav class="abas-admin" aria-label="Seções do painel administrativo">
+            <button type="button" class="aba-admin ativa" data-aba-admin="produtos" onclick="alternarAbaAdmin('produtos')">Produtos</button>
+            <button type="button" class="aba-admin" data-aba-admin="pedidos" onclick="alternarAbaAdmin('pedidos')">Pedidos</button>
+            <button type="button" class="aba-admin" data-aba-admin="relatorio" onclick="alternarAbaAdmin('relatorio')">Relatório</button>
+            <button type="button" class="aba-admin" data-aba-admin="entregas" onclick="alternarAbaAdmin('entregas')">Entregas</button>
         </nav>
 
-        <!-- PÁGINA 1: PRODUTOS -->
-        <section id="sec-admin-produtos" class="secao-admin ativa layout-admin">
+        <!-- ABA PRODUTOS -->
+        <section id="sec-admin-produtos" class="secao-admin layout-admin ativa">
             <div class="painel-card">
                 <h2>Cadastrar / Editar Produto</h2>
-
-                <form id="form-produto" class="form-produto">
+                <form id="form-produto">
                     <input type="hidden" id="prod-id">
                     <input type="hidden" id="prod-imagem-atual">
 
@@ -64,38 +52,49 @@
 
                     <div class="campo-form">
                         <label for="prod-nome">Nome do Produto *</label>
-                        <input type="text" id="prod-nome" placeholder="Ex: Mussarela" required>
+                        <input type="text" id="prod-nome" placeholder="Ex: Coca-Cola 2L ou Calabresa" required>
                     </div>
 
                     <div class="campo-form">
-                        <label for="prod-descricao">Descrição / Ingredientes</label>
-                        <textarea id="prod-descricao" rows="2" placeholder="Ex: Molho de tomate, mussarela e orégano"></textarea>
+                        <label for="prod-descricao">Descrição</label>
+                        <textarea id="prod-descricao" rows="2" placeholder="Ingredientes ou detalhes"></textarea>
+                    </div>
+
+                    <div class="campo-form">
+                        <label for="prod-ordem">Posição na grade principal (1º ao 10º lugar)</label>
+                        <select id="prod-ordem">
+                            <option value="">Sem posição fixa (após 10º)</option>
+                            <option value="1">1º lugar</option>
+                            <option value="2">2º lugar</option>
+                            <option value="3">3º lugar</option>
+                            <option value="4">4º lugar</option>
+                            <option value="5">5º lugar</option>
+                            <option value="6">6º lugar</option>
+                            <option value="7">7º lugar</option>
+                            <option value="8">8º lugar</option>
+                            <option value="9">9º lugar</option>
+                            <option value="10">10º lugar</option>
+                        </select>
                     </div>
 
                     <div class="grade-precos">
                         <div class="campo-form">
-                            <label for="prod-preco-m">Preço Tamanho M (R$)</label>
-                            <input type="number" id="prod-preco-m" step="0.01" min="0" placeholder="Ex: 13.99">
+                            <label for="prod-preco-m">Preço M (R$)</label>
+                            <input type="number" id="prod-preco-m" step="0.01" min="0" placeholder="0.00">
                         </div>
-
                         <div class="campo-form">
-                            <label for="prod-preco-g">Preço Tamanho G (R$)</label>
-                            <input type="number" id="prod-preco-g" step="0.01" min="0" placeholder="Ex: 27.99">
+                            <label for="prod-preco-g">Preço G (R$)</label>
+                            <input type="number" id="prod-preco-g" step="0.01" min="0" placeholder="0.00">
                         </div>
-
                         <div class="campo-form">
-                            <label for="prod-preco">Preço Padrão / Único (R$)</label>
-                            <input type="number" id="prod-preco" step="0.01" min="0" placeholder="Ex: 10.00">
+                            <label for="prod-preco">Preço Único (R$)</label>
+                            <input type="number" id="prod-preco" step="0.01" min="0" placeholder="0.00">
                         </div>
                     </div>
 
                     <div class="campo-form">
-                        <label for="prod-max-sabores">Limite de Sabores</label>
-                        <select id="prod-max-sabores">
-                            <option value="1">1 Sabor (Item simples)</option>
-                            <option value="2">Até 2 Sabores (Meia a meia)</option>
-                            <option value="3">Até 3 Sabores</option>
-                        </select>
+                        <label for="prod-max-sabores">Máximo de Sabores</label>
+                        <input type="number" id="prod-max-sabores" min="1" max="4" value="1">
                     </div>
 
                     <div class="campo-form">
@@ -105,106 +104,89 @@
 
                     <div class="botoes-form-admin">
                         <button type="submit" class="btn-salvar-produto">Salvar Produto</button>
-                        <button type="button" class="btn-cancelar-edicao" onclick="limparFormularioAdmin()">Cancelar</button>
+                        <button type="button" class="btn-cancelar-edicao" onclick="limparFormularioAdmin()">Limpar</button>
                     </div>
                 </form>
             </div>
 
             <div class="painel-card">
-                <h2>Produtos Cadastrados</h2>
-                <div id="lista-produtos-admin" class="lista-admin">
-                    <p>Carregando produtos...</p>
+                <div class="cabecalho-secao-admin">
+                    <h2>Top 10 Posições na Grade</h2>
+                    <button type="button" class="btn-secundario-admin" onclick="salvarTop10PosicoesAdmin()">Salvar Top 10</button>
                 </div>
+                <div id="grid-top10-admin" class="grid-top10-admin"></div>
+
+                <h2 style="margin-top: 22px;">Produtos Cadastrados</h2>
+                <div id="lista-produtos-admin" class="lista-admin"></div>
             </div>
         </section>
 
-        <!-- PÁGINA 2: PEDIDOS -->
+        <!-- ABA PEDIDOS -->
         <section id="sec-admin-pedidos" class="secao-admin">
             <div class="painel-card">
                 <div class="cabecalho-secao-admin">
-                    <h2>Pedidos</h2>
-                    <button type="button" class="btn-secundario-admin" onclick="carregarComandasAdmin()">Atualizar Pedidos</button>
+                    <h2>Comandas / Pedidos</h2>
+                    <button type="button" class="btn-secundario-admin" onclick="carregarComandasAdmin()">Atualizar</button>
                 </div>
-                <div id="lista-comandas-admin" class="lista-comandas-admin">
-                    <p>Carregando pedidos...</p>
-                </div>
+                <div id="lista-comandas-admin" class="lista-comandas-admin"></div>
             </div>
         </section>
 
-        <!-- PÁGINA 3: RELATÓRIO -->
+        <!-- ABA RELATÓRIO -->
         <section id="sec-admin-relatorio" class="secao-admin">
             <div class="painel-card">
                 <h2>Relatório de Vendas</h2>
-
                 <div class="filtros-barra">
                     <div class="campo-form">
                         <label for="filtro-relatorio-dia">Filtrar por Dia</label>
                         <input type="date" id="filtro-relatorio-dia" onchange="renderizarRelatorioVendas()">
                     </div>
-
                     <div class="campo-form">
                         <label for="filtro-relatorio-mes">Filtrar por Mês</label>
                         <input type="month" id="filtro-relatorio-mes" onchange="renderizarRelatorioVendas()">
                     </div>
-
-                    <div class="campo-form acao-limpar-filtro">
-                        <button type="button" class="btn-secundario-admin" onclick="limparFiltrosRelatorio()">
-                            Mostrar Todas as Vendas
-                        </button>
-                    </div>
                 </div>
-
+                <div class="acao-limpar-filtro">
+                    <button type="button" class="btn-secundario-admin" onclick="limparFiltrosRelatorio()">Limpar Filtros</button>
+                </div>
                 <div id="resumo-relatorio" class="resumo-relatorio-cards"></div>
-
-                <div id="lista-relatorio-vendas" class="lista-comandas-admin">
-                    <p>Carregando relatório...</p>
-                </div>
+                <div id="lista-relatorio-vendas" class="lista-comandas-admin"></div>
             </div>
         </section>
 
-        <!-- PÁGINA 4: ENTREGAS -->
+        <!-- ABA ENTREGAS -->
         <section id="sec-admin-entregas" class="secao-admin">
             <div class="painel-card">
-                <h2>Entregas (Pedidos com Modalidade "Entrega")</h2>
-
+                <h2>Controle de Entregas</h2>
                 <div class="filtros-barra">
                     <div class="campo-form">
-                        <label for="filtro-entrega-dia">Filtrar por Dia</label>
+                        <label for="filtro-entrega-dia">Dia</label>
                         <input type="date" id="filtro-entrega-dia" onchange="renderizarEntregasAdmin()">
                     </div>
-
                     <div class="campo-form">
-                        <label for="filtro-entrega-busca">Buscar Cliente / Endereço</label>
-                        <input type="text" id="filtro-entrega-busca" placeholder="Ex: João, Rua..." oninput="renderizarEntregasAdmin()">
-                    </div>
-
-                    <div class="campo-form acao-limpar-filtro">
-                        <button type="button" class="btn-secundario-admin" onclick="limparFiltrosEntregas()">
-                            Todos os Dias
-                        </button>
+                        <label for="filtro-entrega-busca">Buscar Cliente / Telefone / Endereço</label>
+                        <input type="text" id="filtro-entrega-busca" placeholder="Ex: Maria, 9999, Rua..." oninput="renderizarEntregasAdmin()">
                     </div>
                 </div>
-
-                <div id="lista-entregas-admin" class="lista-comandas-admin">
-                    <p>Carregando entregas...</p>
+                <div class="acao-limpar-filtro">
+                    <button type="button" class="btn-secundario-admin" onclick="limparFiltrosEntregas()">Limpar Filtros</button>
                 </div>
+                <div id="lista-entregas-admin" class="lista-comandas-admin"></div>
             </div>
         </section>
     </main>
 
-    <!-- Modal de Visualização / Reimpressão de Comanda -->
+    <!-- Modal Cupom -->
     <div id="modal-comanda" class="modal-overlay" style="display: none;">
         <div class="modal-caixa">
             <div class="modal-topo">
-                <h3 id="modal-comanda-titulo">Detalhes da Comanda</h3>
+                <h3 id="modal-comanda-titulo">Comanda</h3>
                 <button type="button" class="btn-fechar-modal" onclick="fecharModalComanda()">✕</button>
             </div>
             <pre id="cupom-preview" class="cupom-preview"></pre>
             <div class="modal-rodape">
                 <button type="button" class="btn-secundario-admin" onclick="fecharModalComanda()">Fechar</button>
-                <button type="button" id="btn-imprimir-modal-comanda" class="btn-confirmar-modal">
-                    Imprimir na RP80-PLUS
-                </button>
+                <button type="button" id="btn-imprimir-modal-comanda" class="btn-confirmar-modal">Imprimir / RP80</button>
             </div>
         </div>
     </div>
