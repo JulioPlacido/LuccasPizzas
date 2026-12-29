@@ -146,25 +146,16 @@ function obterPrecoPorTamanho(prod, tamanho = 'G') {
     return base;
 }
 
-function calcularMetadeTruncada(valor) {
-    const num = Number(valor || 0);
-    return Math.trunc(num * 50) / 100;
-}
-
+// Regra atualizada: 2 sabores saem sempre pelo valor inteiro da metade mais cara
 function calcularPrecoDoisSabores(saboresSelecionados, tamanho = 'G') {
     if (!saboresSelecionados || saboresSelecionados.length === 0) return 0;
 
-    if (saboresSelecionados.length === 1) {
-        const valorInteiro = obterPrecoPorTamanho(saboresSelecionados[0], tamanho);
-        return calcularMetadeTruncada(valorInteiro);
-    }
-
-    const somaMetades = saboresSelecionados.reduce((soma, sabor) => {
-        const valorSaborNoTamanho = obterPrecoPorTamanho(sabor, tamanho);
-        return soma + calcularMetadeTruncada(valorSaborNoTamanho);
+    const maiorValor = saboresSelecionados.reduce((maior, sabor) => {
+        const valorSabor = obterPrecoPorTamanho(sabor, tamanho);
+        return valorSabor > maior ? valorSabor : maior;
     }, 0);
 
-    return Number(somaMetades.toFixed(2));
+    return Number(maiorValor.toFixed(2));
 }
 
 function formatarMoeda(valor) {
@@ -221,6 +212,37 @@ function formatarDiaBR(chaveDia) {
     const partes = chaveDia.split('-');
     if (partes.length !== 3) return chaveDia;
     return `${partes[2]}/${partes[1]}/${partes[0]}`;
+}
+
+function rolarParaComanda() {
+    const seletores = [
+        '#area-comanda',
+        '#comanda',
+        '#resumo-comanda',
+        '.area-comanda',
+        '.comanda-lateral',
+        '#itens-carrinho'
+    ];
+
+    let alvo = null;
+    for (const sel of seletores) {
+        const el = document.querySelector(sel);
+        if (el) {
+            alvo = el;
+            break;
+        }
+    }
+
+    setTimeout(() => {
+        if (alvo && typeof alvo.scrollIntoView === 'function') {
+            alvo.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        } else {
+            window.scrollTo({
+                top: document.documentElement.scrollHeight,
+                behavior: 'smooth'
+            });
+        }
+    }, 120);
 }
 
 // ==========================================
@@ -389,10 +411,12 @@ function renderizarSeletorTamanhos(prod) {
 
     if (modoModalAtual === 'DOIS_SABORES') {
         tamanhoSelecionadoModal = 'G';
-        const valorG = precoG > 0 ? precoG : precoBase;
+        const saboresEscolhidos = obterSaboresSelecionadosModal();
+        const listaFinal = saboresEscolhidos.length ? saboresEscolhidos : [prod];
+        const valorMaiorG = calcularPrecoDoisSabores(listaFinal, 'G');
         containerTam.innerHTML = `
             <button type="button" class="btn-tamanho ativo" onclick="selecionarTamanhoModal('G')">
-                Tamanho G - 1/2: ${formatarMoeda(calcularMetadeTruncada(valorG))}
+                Tamanho G (maior sabor): ${formatarMoeda(valorMaiorG)}
             </button>
         `;
         return;
@@ -475,11 +499,9 @@ window.abrirModalDoisSabores = function (produtoId) {
     const listaSabores = document.getElementById('lista-sabores');
 
     if (titulo) titulo.textContent = `2 Sabores (Tamanho G) - A partir de ${prod.nome}`;
-    if (desc) desc.textContent = 'Disponivel apenas no tamanho G. Misture salgada e doce se quiser.';
+    if (desc) desc.textContent = 'Disponivel apenas no tamanho G. Valor pelo sabor mais caro.';
     if (blocoSabores) blocoSabores.style.display = 'block';
-    if (instrucao) instrucao.textContent = 'Marque ate 2 sabores (cada metade vale 50% no tamanho G):';
-
-    renderizarSeletorTamanhos(prod);
+    if (instrucao) instrucao.textContent = 'Marque ate 2 sabores (vale o valor da metade mais cara):';
 
     if (listaSabores) {
         const opcoesPizzas = ordenarProdutosParaGrade(
@@ -489,7 +511,7 @@ window.abrirModalDoisSabores = function (produtoId) {
         listaSabores.innerHTML = opcoesPizzas
             .map((item) => {
                 const checked = Number(item.id) === Number(prod.id) ? 'checked' : '';
-                const metadeItem = formatarMoeda(calcularMetadeTruncada(item.preco_g));
+                const valorGItem = formatarMoeda(Number(item.preco_g || 0));
                 const tipoTag = ehPizzaDoce(item.categoria) ? 'Doce' : 'Salgada';
                 return `
                     <label class="sabor-item">
@@ -498,15 +520,16 @@ window.abrirModalDoisSabores = function (produtoId) {
                             class="check-sabor"
                             value="${item.id}"
                             ${checked}
-                            onchange="validarLimiteDoisSabores(); atualizarResumoModal()"
+                            onchange="validarLimiteDoisSabores(); renderizarSeletorTamanhos(produtoSelecionadoModal); atualizarResumoModal()"
                         >
-                        <span>${item.nome} [${tipoTag}] (1/2 G: ${metadeItem})</span>
+                        <span>${item.nome} [${tipoTag}] (G: ${valorGItem})</span>
                     </label>
                 `;
             })
             .join('');
     }
 
+    renderizarSeletorTamanhos(prod);
     renderizarSeletorBordas(prod.categoria);
     atualizarResumoModal();
 
@@ -578,9 +601,9 @@ window.atualizarResumoModal = function () {
     const catBordas = obterCategoriaAtivaParaBordas(listaFinal);
     renderizarSeletorBordas(catBordas);
 
-    const totalMetades = calcularPrecoDoisSabores(listaFinal, 'G');
+    const totalBase = calcularPrecoDoisSabores(listaFinal, 'G');
     const precoBorda = obterPrecoBorda(catBordas, bordaSelecionadaModal, 'G');
-    elTotal.textContent = formatarMoeda(Number((totalMetades + precoBorda).toFixed(2)));
+    elTotal.textContent = formatarMoeda(Number((totalBase + precoBorda).toFixed(2)));
 };
 
 window.confirmarModalProduto = function () {
@@ -612,6 +635,7 @@ window.confirmarModalProduto = function () {
             subtotal: precoUnitario
         });
         fecharModalProduto();
+        rolarParaComanda();
         return;
     }
 
@@ -621,9 +645,9 @@ window.confirmarModalProduto = function () {
     }
 
     const catBordas = obterCategoriaAtivaParaBordas(saboresEscolhidos);
-    const precoSomado = calcularPrecoDoisSabores(saboresEscolhidos, 'G');
+    const precoBase = calcularPrecoDoisSabores(saboresEscolhidos, 'G');
     const precoBorda = obterPrecoBorda(catBordas, bordaSelecionadaModal, 'G');
-    const precoUnitario = Number((precoSomado + precoBorda).toFixed(2));
+    const precoUnitario = Number((precoBase + precoBorda).toFixed(2));
     const nomesSabores = saboresEscolhidos.map((s) => s.nome);
 
     adicionarItemNaComanda({
@@ -642,6 +666,7 @@ window.confirmarModalProduto = function () {
     });
 
     fecharModalProduto();
+    rolarParaComanda();
 };
 
 // ==========================================
