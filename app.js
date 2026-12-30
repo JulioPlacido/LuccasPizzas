@@ -410,25 +410,71 @@ function renderizarSeletorBordas(categoriaRef) {
     bloco.style.display = 'block';
     const tam = tamanhoSelecionadoModal === 'M' ? 'M' : 'G';
 
-    const botoes = [
-        `<button type="button" class="btn-borda ${bordaSelecionadaModal === '' ? 'ativo' : ''}" onclick="selecionarBordaModal('')">Sem borda (R$ 0,00)</button>`
-    ].concat(
-        opcoes.map((nomeBorda) => {
-            const precoBorda = obterPrecoBorda(categoriaRef, nomeBorda, tam);
-            const nomeEscapado = String(nomeBorda).replace(/'/g, "\\'");
-            return `
-                <button
-                    type="button"
-                    class="btn-borda ${normalizarTexto(bordaSelecionadaModal) === normalizarTexto(nomeBorda) ? 'ativo' : ''}"
-                    onclick="selecionarBordaModal('${nomeEscapado}')"
-                >
-                    ${nomeBorda} (${tam}) - ${formatarMoeda(precoBorda)}
-                </button>
-            `;
-        })
-    );
+    const montarBotaoBorda = (nomeBorda) => {
+        const precoBorda = obterPrecoBorda(categoriaRef, nomeBorda, tam);
+        const nomeEscapado = String(nomeBorda).replace(/'/g, "\\'");
+        const ativo = normalizarTexto(bordaSelecionadaModal) === normalizarTexto(nomeBorda) ? 'ativo' : '';
+        return `
+            <button
+                type="button"
+                class="btn-borda ${ativo}"
+                onclick="selecionarBordaModal('${nomeEscapado}')"
+            >
+                ${nomeBorda} (${tam}) - ${formatarMoeda(precoBorda)}
+            </button>
+        `;
+    };
 
-    lista.innerHTML = botoes.join('');
+    const esquerdaPrioridade = ['CHEDDAR', 'CATUPIRY'];
+    const direitaPrioridade = ['CHOCOLATE', 'GOIABADA'];
+
+    const esquerda = [];
+    const direita = [];
+    const extras = [];
+
+    opcoes.forEach((nome) => {
+        const n = normalizarTexto(nome);
+        if (esquerdaPrioridade.includes(n)) {
+            esquerda.push(nome);
+        } else if (direitaPrioridade.includes(n)) {
+            direita.push(nome);
+        } else {
+            extras.push(nome);
+        }
+    });
+
+    esquerda.sort((a, b) => esquerdaPrioridade.indexOf(normalizarTexto(a)) - esquerdaPrioridade.indexOf(normalizarTexto(b)));
+    direita.sort((a, b) => direitaPrioridade.indexOf(normalizarTexto(a)) - direitaPrioridade.indexOf(normalizarTexto(b)));
+
+    extras.forEach((nome, idx) => {
+        if (idx % 2 === 0) esquerda.push(nome);
+        else direita.push(nome);
+    });
+
+    const botaoSemBorda = `
+        <button
+            type="button"
+            class="btn-borda ${bordaSelecionadaModal === '' ? 'ativo' : ''}"
+            style="grid-column: 1 / -1; width: 100%;"
+            onclick="selecionarBordaModal('')"
+        >
+            Sem borda (R$ 0,00)
+        </button>
+    `;
+
+    lista.style.display = 'grid';
+    lista.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+    lista.style.gap = '8px';
+
+    lista.innerHTML = `
+        ${botaoSemBorda}
+        <div class="bordas-col-esquerda" style="display: flex; flex-direction: column; gap: 8px;">
+            ${esquerda.map(montarBotaoBorda).join('')}
+        </div>
+        <div class="bordas-col-direita" style="display: flex; flex-direction: column; gap: 8px;">
+            ${direita.map(montarBotaoBorda).join('')}
+        </div>
+    `;
 }
 
 function renderizarSeletorTamanhos(prod) {
